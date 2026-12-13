@@ -1,3 +1,4 @@
+
 package com.ISICOD.ScrumApp.Entities;
 
 import com.ISICOD.ScrumApp.Enums.StatutSprint;
@@ -25,15 +26,11 @@ public class Sprint {
     @Column(columnDefinition = "TEXT")
     private String objectif;
 
+    @Column(name = "duree_jours")
+    private Integer dureeJours;
+
     @Column(name = "commence_de")
     private LocalDateTime commFinanceDeDate;
-
-    @PrePersist
-    private void persist(){
-        if(this.commFinanceDeDate == null){
-            this.commFinanceDeDate = LocalDateTime.now();
-        }
-    }
 
     @Column(name = "termine_a")
     private LocalDateTime termineA;
@@ -41,7 +38,7 @@ public class Sprint {
     @Column(name = "capacite_max")
     private Integer capaciteMax;
 
-    @Column(name = "cree_a")
+    @Column(name = "cree_a", updatable = false)
     private LocalDateTime creeA;
 
     @Enumerated(EnumType.STRING)
@@ -49,12 +46,23 @@ public class Sprint {
     private StatutSprint statut;
 
     @ManyToOne
-    @JoinColumn(name = "espace_id" , nullable = false)
-    private Espace espace ;
+    @JoinColumn(name = "espace_id", nullable = false)
+    private Espace espace;
 
     @OneToMany(mappedBy = "sprint")
     private List<SprintUserStory> sprintUserStories;
 
     @OneToMany(mappedBy = "sprint")
     private List<Session> sessions;
+
+    @PrePersist
+    private void persist() {
+        if (creeA == null) {
+            creeA = LocalDateTime.now();
+        }
+
+        if (statut == null) {
+            statut = StatutSprint.PLANIFIE;
+        }
+    }
 }

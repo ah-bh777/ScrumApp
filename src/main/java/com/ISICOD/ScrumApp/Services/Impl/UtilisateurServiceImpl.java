@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.Optional;import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
 
 @Service
 @RequiredArgsConstructor
@@ -25,6 +25,8 @@ public class UtilisateurServiceImpl implements UtilisateurService {
     private final VoteDotRepository voteDotRepository;
     private final ActionItemRepository actionItemRepository;
     private final VotePokerRepository votePokerRepository;
+    private final AuthenticatedUserService authenticatedUserService;
+
 
     @Override
     public Utilisateur createUtilisateur(Utilisateur utilisateur) {
@@ -116,29 +118,54 @@ public class UtilisateurServiceImpl implements UtilisateurService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<UtilisateurNotificationDTO> getNotificationsByUtilisateur(Integer utilisateurId) {
+    public List<UtilisateurNotificationDTO> getMyNotifications() {
+
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
 
         List<Notification> notifications =
-                notificationRepository.findByUtilisateurIdOrderByEnvoyeADesc(utilisateurId);
+                notificationRepository.findByUtilisateurIdOrderByEnvoyeADesc(
+                        utilisateur.getId()
+                );
 
         return notifications.stream()
                 .map(notification -> {
 
                     ActionItem actionItem = notification.getActionItem();
                     Invitation invitation = notification.getInvitation();
+                    Sprint sprint = notification.getSprint();
+                    Session notificationSession = notification.getSession();
+
+                    Session session = notificationSession != null
+                            ? notificationSession
+                            : actionItem != null ? actionItem.getSession() : null;
+
+                    if (sprint == null && session != null) {
+                        sprint = session.getSprint();
+                    }
+
+                    Espace espace = sprint != null
+                            ? sprint.getEspace()
+                            : session != null
+                            ? session.getEspace()
+                            : actionItem != null
+                            ? actionItem.getEspace()
+                            : null;
 
                     UtilisateurNotificationDTO.UtilisateurNotificationDTOBuilder builder =
                             UtilisateurNotificationDTO.builder()
                                     .notificationId(notification.getId())
                                     .description(notification.getDescription())
                                     .envoyeA(notification.getEnvoyeA())
-                                    .luA(notification.getLuA());
+                                    .luA(notification.getLuA())
+                                    .invitationId(invitation != null ? invitation.getId() : null)
+                                    .sprintId(sprint != null ? sprint.getId() : null)
+                                    .sessionId(session != null ? session.getId() : null)
+                                    .espaceId(espace != null ? espace.getId() : null);
 
                     if (actionItem != null) {
 
                         Utilisateur assigneA = actionItem.getAssigneA();
                         Utilisateur createur = actionItem.getCreateur();
-                        Session session = actionItem.getSession();
 
                         builder
                                 .actionItemId(actionItem.getId())
@@ -152,17 +179,16 @@ public class UtilisateurServiceImpl implements UtilisateurService {
                                 .assigneAPrenom(assigneA != null ? assigneA.getPrenom() : null)
                                 .assigneAEmail(assigneA != null ? assigneA.getEmail() : null)
                                 .createurId(createur != null ? createur.getId() : null)
-                                .createurPrenom(createur != null ? createur.getPrenom() : null)
                                 .createurNom(createur != null ? createur.getNom() : null)
-                                .createurEmail(createur != null ? createur.getEmail() : null)
-                                .sessionId(session != null ? session.getId() : null)
-                                .statusSession(session != null ? session.getStatus() : null)
-                                .commencerA(session != null ? session.getCommenceA() : null)
-                                .termineA(session != null ? session.getTermineA() : null);
+                                .createurPrenom(createur != null ? createur.getPrenom() : null)
+                                .createurEmail(createur != null ? createur.getEmail() : null);
                     }
 
-                    if (invitation != null) {
-                        builder.invitationId(invitation.getId());
+                    if (session != null) {
+                        builder
+                                .statusSession(session.getStatus())
+                                .commencerA(session.getCommenceA())
+                                .termineA(session.getTermineA());
                     }
 
                     return builder.build();
@@ -422,5 +448,43 @@ public class UtilisateurServiceImpl implements UtilisateurService {
         return UtilisateurPokerDTO.builder()
                 .estimations(estimations)
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public CurrentUserDTO updateMyProfile(UpdateMyProfileRequest request) {
+
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+
+        if (request.nom() != null) {
+            if (request.nom().isBlank()) {
+                throw new IllegalArgumentException("Le nom ne peut pas être vide.");
+            }
+            utilisateur.setNom(request.nom().trim());
+        }
+
+        if (request.prenom() != null) {
+            if (request.prenom().isBlank()) {
+                throw new IllegalArgumentException("Le prénom ne peut pas être vide.");
+            }
+            utilisateur.setPrenom(request.prenom().trim());
+        }
+
+        if (request.telephone() != null) {
+            utilisateur.setTelephone(
+                    request.telephone().isBlank()
+                            ? null
+                            : request.telephone().trim()
+            );
+        }
+
+        Utilisateur updated = utilisateurRepository.save(utilisateur);
+
+        return new CurrentUserDTO(
+                updated.getId(),
+                updated.getNom(),
+                updated.getPrenom(),
+                updated.getEmail()
+        );
     }
 }

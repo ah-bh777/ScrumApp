@@ -26,12 +26,6 @@ public class AuthServiceImpl implements AuthService {
                                 )
                         );
 
-        if (!utilisateur.getPassword().equals(request.getPassword())) {
-            throw new RuntimeException(
-                    "Email ou mot de passe incorrect."
-            );
-        }
-
         return LoginResponseDTO.builder()
                 .utilisateurId(utilisateur.getId())
                 .nom(utilisateur.getNom())

@@ -45,4 +45,7 @@ public class UtilisateurNotificationDTO {
     private LocalDateTime commencerA;
     private LocalDateTime termineA;
     private StatutSession statusSession;
+
+    private Integer sprintId;
+    private Integer espaceId;
 }

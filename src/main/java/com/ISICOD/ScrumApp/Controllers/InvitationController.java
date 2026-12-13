@@ -2,12 +2,16 @@
 package com.ISICOD.ScrumApp.Controllers;
 
 import com.ISICOD.ScrumApp.DTOs.Invitation.AcceptInvitationRequest;
+import com.ISICOD.ScrumApp.DTOs.Invitation.PendingInvitationResponse;
 import com.ISICOD.ScrumApp.Services.InvitationService;
 
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
 
 @RestController
 @RequestMapping("/api/invitations")
@@ -22,12 +26,9 @@ public class InvitationController {
 
     @PostMapping("/{id}/accept")
     public ResponseEntity<Void> accepterInvitation(
-            @PathVariable Integer id,
-            @RequestBody AcceptInvitationRequest request
+            @PathVariable Integer id
     ) {
-
-        invitationService.accepterInvitation(id, request);
-
+        invitationService.accepterInvitation(id);
         return ResponseEntity.noContent().build();
     }
 
@@ -37,12 +38,17 @@ public class InvitationController {
 
     @PostMapping("/{id}/decline")
     public ResponseEntity<Void> refuserInvitation(
-            @PathVariable Integer id,
-            @RequestBody AcceptInvitationRequest request
+            @PathVariable Integer id
     ) {
-
-        invitationService.refuserInvitation(id, request);
-
+        invitationService.refuserInvitation(id);
         return ResponseEntity.noContent().build();
+    }
+
+
+    @GetMapping("/me/invitations")
+    public ResponseEntity<List<PendingInvitationResponse>> getMyInvitations() {
+        return ResponseEntity.ok(
+                invitationService.getPendingInvitations()
+        );
     }
 }

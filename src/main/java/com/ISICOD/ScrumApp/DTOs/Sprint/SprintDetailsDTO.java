@@ -1,49 +1,57 @@
-    package com.ISICOD.ScrumApp.DTOs.Sprint;
 
-    import lombok.*;
+package com.ISICOD.ScrumApp.DTOs.Sprint;
 
-    import java.time.LocalDateTime;
-    import java.util.List;
+import com.ISICOD.ScrumApp.Enums.StatutSprint;
+import lombok.*;
 
-    @Data
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public class SprintDetailsDTO {
+import java.time.LocalDateTime;
+import java.util.List;
 
-        private Integer sprintId;
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class SprintDetailsDTO {
 
-        private Integer espaceId;
+    private Integer sprintId;
 
-        private String workspaceName;
+    private Integer espaceId;
 
-        private String titre;
+    private String workspaceName;
 
-        private String objectif;
+    private String titre;
 
-        private LocalDateTime commenceDe;
+    private String objectif;
 
-        private LocalDateTime termineA;
+    private Integer dureeJours;
 
-        private Integer capaciteMax;
+    private LocalDateTime commenceDe;
 
-        private LocalDateTime creeA;
+    private LocalDateTime termineA;
 
-        private List<SessionSummaryDTO> pokers;
+    private Integer capaciteMax;
 
-        private List<SessionSummaryDTO> retros;
+    private LocalDateTime creeA;
 
-        private List<SessionSummaryDTO> dailies;
+    private List<SessionSummaryDTO> pokers;
 
-        private List<SprintStoryDTO> userStories;
+    private List<SessionSummaryDTO> retros;
 
-        private Integer completedStories;
+    private List<SessionSummaryDTO> dailies;
 
-        private Integer totalStories;
+    private List<SprintStoryDTO> userStories;
 
-        private Integer completedStoryPoints;
+    private Integer completedStories;
 
-        private Integer totalStoryPoints;
+    private Integer totalStories;
 
-        private Integer progress;
-    }
+    private Integer completedStoryPoints;
+
+    private Integer totalStoryPoints;
+
+    private Integer progress;
+
+    private StatutSprint statut;
+
+    private Integer capaciteRestante;
+}

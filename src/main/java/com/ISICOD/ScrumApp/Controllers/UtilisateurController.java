@@ -1,8 +1,12 @@
 package com.ISICOD.ScrumApp.Controllers;
 
+
 import com.ISICOD.ScrumApp.DTOs.Utilisateur.*;
 import com.ISICOD.ScrumApp.Entities.Utilisateur;
+import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
+import com.ISICOD.ScrumApp.Services.ProfileService;
 import com.ISICOD.ScrumApp.Services.UtilisateurService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +15,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;import com.ISICOD.ScrumApp.DTOs.Invitation.PendingInvitationResponse;
-import com.ISICOD.ScrumApp.Services.InvitationService;
+import com.ISICOD.ScrumApp.Services.InvitationService;import com.ISICOD.ScrumApp.Services.ProfileService;
+import com.ISICOD.ScrumApp.DTOs.Profile.ProfileDTO;
 
 @RestController
 @RequestMapping("/api/utilisateurs")
@@ -20,6 +25,7 @@ public class UtilisateurController {
 
     private final UtilisateurService utilisateurService;
     private final InvitationService invitationService;
+    private final AuthenticatedUserService authenticatedUserService;
 
     @PostMapping
     public ResponseEntity<Utilisateur> createUtilisateur(
@@ -79,22 +85,18 @@ public class UtilisateurController {
     }
 
 
-    @GetMapping("/{id}/invitations")
-    public ResponseEntity<List<PendingInvitationResponse>> getInvitationsByUtilisateur(
-            @PathVariable Integer id
-    ) {
+    @GetMapping("/me/invitations")
+    public ResponseEntity<List<PendingInvitationResponse>> getMyInvitations() {
         return ResponseEntity.ok(
-                invitationService.getPendingInvitations(id)
+                invitationService.getPendingInvitations()
         );
     }
 
-
-    @GetMapping("/{id}/notifications")
-    public ResponseEntity<List<UtilisateurNotificationDTO>> getNotificationsByUtilisateur(
-            @PathVariable Integer id) {
+    @GetMapping("/me/notifications")
+    public ResponseEntity<List<UtilisateurNotificationDTO>> getMyNotifications() {
 
         return ResponseEntity.ok(
-                utilisateurService.getNotificationsByUtilisateur(id)
+                utilisateurService.getMyNotifications()
         );
     }
 
@@ -135,6 +137,51 @@ public class UtilisateurController {
         return ResponseEntity.ok(
                 utilisateurService.getPokerByUtilisateur(id)
         );
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<CurrentUserDTO> getCurrentUser() {
+
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+
+        CurrentUserDTO response = new CurrentUserDTO(
+                utilisateur.getId(),
+                utilisateur.getNom(),
+                utilisateur.getPrenom(),
+                utilisateur.getEmail()
+        );
+
+        return ResponseEntity.ok(response);
+    }
+
+
+
+    @PutMapping("/me/profile")
+    public ResponseEntity<CurrentUserDTO> updateMyProfile(
+            @Valid @RequestBody UpdateMyProfileRequest request) {
+
+        return ResponseEntity.ok(
+                utilisateurService.updateMyProfile(request)
+        );
+    }
+
+
+
+    @GetMapping("/me/profile")
+    public ResponseEntity<MyProfileDTO> getMyProfile() {
+
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+
+        MyProfileDTO response = new MyProfileDTO(
+                utilisateur.getId(),
+                utilisateur.getNom(),
+                utilisateur.getPrenom(),
+                utilisateur.getEmail(),
+                utilisateur.getTelephone(),
+                utilisateur.getCreeA()
+        );
+
+        return ResponseEntity.ok(response);
     }
 
 }

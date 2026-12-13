@@ -30,6 +30,7 @@ import com.ISICOD.ScrumApp.Repositories.UtilisateurRepository;
 
 import com.ISICOD.ScrumApp.Services.InvitationService;
 
+import com.ISICOD.ScrumApp.Services.SprintCapacityService;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
@@ -39,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
+import java.util.UUID;import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
 
 @Service
 @RequiredArgsConstructor
@@ -51,6 +52,8 @@ public class InvitationServiceImpl implements InvitationService {
     private final AppartenanceRepository appartenanceRepository;
     private final NotificationRepository notificationRepository;
     private final NotificationEventPublisher notificationEventPublisher;
+    private final AuthenticatedUserService authenticatedUserService;
+    private final SprintCapacityService sprintCapacityService;
 
 
     // =====================================================
@@ -64,19 +67,18 @@ public class InvitationServiceImpl implements InvitationService {
             CreateInvitationRequest request
     ) {
 
-        // 1. Validate request
         if (request == null
-                || request.inviteurId() == null
                 || request.email() == null
                 || request.email().isBlank()
                 || request.role() == null) {
 
             throw new IllegalArgumentException(
-                    "L'identifiant de l'inviteur, l'email et le rôle sont obligatoires."
+                    "L'email et le rôle sont obligatoires."
             );
         }
 
-        // 2. Find workspace
+        Utilisateur inviteur = authenticatedUserService.getCurrentUser();
+
         Espace espace = espaceRepository.findById(espaceId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Espace introuvable : " + espaceId
@@ -86,14 +88,13 @@ public class InvitationServiceImpl implements InvitationService {
             throw new ConflictException("Cet espace est inactif.");
         }
 
-        // 3. Verify inviter is a Scrum Master
         Appartenance appartenanceInviteur = appartenanceRepository
                 .findByUtilisateurIdAndEspaceId(
-                        request.inviteurId(),
+                        inviteur.getId(),
                         espaceId
                 )
                 .orElseThrow(() -> new ForbiddenException(
-                        "L'inviteur n'appartient pas à cet espace."
+                        "Vous n'appartenez pas à cet espace."
                 ));
 
         if (appartenanceInviteur.getRoleAttribue()
@@ -104,14 +105,12 @@ public class InvitationServiceImpl implements InvitationService {
             );
         }
 
-        // 4. Validate proposed role
         if (request.role() == RoleEspace.SCRUM_MASTER) {
             throw new IllegalArgumentException(
                     "Vous ne pouvez pas attribuer le rôle SCRUM_MASTER."
             );
         }
 
-        // 5. Find recipient
         String email = request.email().trim();
 
         Utilisateur destinataire = utilisateurRepository
@@ -120,7 +119,6 @@ public class InvitationServiceImpl implements InvitationService {
                         "Aucun utilisateur trouvé avec cet email : " + email
                 ));
 
-        // 6. Prevent duplicate membership
         boolean dejaMembre = appartenanceRepository
                 .findByUtilisateurIdAndEspaceId(
                         destinataire.getId(),
@@ -134,7 +132,6 @@ public class InvitationServiceImpl implements InvitationService {
             );
         }
 
-        // 7. Prevent duplicate pending invitation
         boolean dejaInvite = invitationRepository
                 .existsByUtilisateurIdAndEspaceIdAndStatut(
                         destinataire.getId(),
@@ -148,7 +145,6 @@ public class InvitationServiceImpl implements InvitationService {
             );
         }
 
-        // 8. Create invitation
         Invitation invitation = Invitation.builder()
                 .code(UUID.randomUUID().toString())
                 .expireA(LocalDateTime.now().plusDays(7))
@@ -156,12 +152,11 @@ public class InvitationServiceImpl implements InvitationService {
                 .role(request.role())
                 .espace(espace)
                 .utilisateur(destinataire)
-                .inviteur(appartenanceInviteur.getUtilisateur())
+                .inviteur(inviteur)
                 .statut(StatutInvitation.EN_ATTENTE)
                 .build();
 
         Invitation saved = invitationRepository.save(invitation);
-
 
         Notification notification = Notification.builder()
                 .utilisateur(destinataire)
@@ -172,10 +167,10 @@ public class InvitationServiceImpl implements InvitationService {
                 )
                 .build();
 
-        Notification savedNotification = notificationRepository.save(notification);
+        Notification savedNotification =
+                notificationRepository.save(notification);
 
         notificationEventPublisher.publish(savedNotification);
-
 
         return new CreateInvitationResponse(
                 saved.getId(),
@@ -194,34 +189,18 @@ public class InvitationServiceImpl implements InvitationService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<PendingInvitationResponse> getPendingInvitations(
-            Integer utilisateurId
-    ) {
+    public List<PendingInvitationResponse> getPendingInvitations() {
 
-        // 1. Validate user ID
-        if (utilisateurId == null || utilisateurId <= 0) {
-            throw new IllegalArgumentException(
-                    "L'identifiant de l'utilisateur est invalide."
-            );
-        }
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
 
-        // 2. Verify user exists
-        if (!utilisateurRepository.existsById(utilisateurId)) {
-            throw new ResourceNotFoundException(
-                    "Utilisateur introuvable avec l'id : " + utilisateurId
-            );
-        }
-
-        // 3. Retrieve pending invitations
         List<Invitation> invitations = invitationRepository
                 .findByUtilisateurIdAndStatut(
-                        utilisateurId,
+                        utilisateur.getId(),
                         StatutInvitation.EN_ATTENTE
                 );
 
         LocalDateTime maintenant = LocalDateTime.now();
 
-        // 4. Filter and map to DTO
         return invitations.stream()
                 .filter(invitation ->
                         Boolean.TRUE.equals(invitation.getEstValide())
@@ -248,32 +227,24 @@ public class InvitationServiceImpl implements InvitationService {
 
     @Override
     @Transactional
-    public void accepterInvitation(
-            Integer invitationId,
-            AcceptInvitationRequest request
-    ) {
+    public void accepterInvitation(Integer invitationId) {
 
-        // 1. Validate request
-        if (invitationId == null || invitationId <= 0
-                || request == null
-                || request.utilisateurId() == null
-                || request.utilisateurId() <= 0) {
-
+        if (invitationId == null || invitationId <= 0) {
             throw new IllegalArgumentException(
-                    "L'identifiant de l'invitation et de l'utilisateur sont obligatoires."
+                    "L'identifiant de l'invitation est invalide."
             );
         }
 
-        // 2. Lock and retrieve invitation
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+
         Invitation invitation = invitationRepository
                 .findByIdForUpdate(invitationId)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Invitation introuvable avec l'id : " + invitationId
+                        "Invitation introuvable : " + invitationId
                 ));
 
-        // 3. Verify recipient
         if (invitation.getUtilisateur() == null
-                || !request.utilisateurId().equals(
+                || !utilisateur.getId().equals(
                 invitation.getUtilisateur().getId()
         )) {
 
@@ -282,14 +253,12 @@ public class InvitationServiceImpl implements InvitationService {
             );
         }
 
-        // 4. Verify invitation status
         if (invitation.getStatut() != StatutInvitation.EN_ATTENTE) {
             throw new ConflictException(
                     "Cette invitation a déjà été traitée."
             );
         }
 
-        // 5. Verify validity and expiration
         if (!Boolean.TRUE.equals(invitation.getEstValide())
                 || invitation.getExpireA() == null
                 || !invitation.getExpireA().isAfter(LocalDateTime.now())) {
@@ -299,8 +268,8 @@ public class InvitationServiceImpl implements InvitationService {
             );
         }
 
-        // 6. Retrieve workspace
         Espace espace = invitation.getEspace();
+
 
         if (espace == null) {
             throw new ResourceNotFoundException(
@@ -308,16 +277,21 @@ public class InvitationServiceImpl implements InvitationService {
             );
         }
 
+
+        espaceRepository.findByIdForUpdate(espace.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Espace introuvable : " + espace.getId()
+                ));
+
         if (!Boolean.TRUE.equals(espace.getEstActive())) {
             throw new ConflictException(
                     "Impossible de rejoindre un espace inactif."
             );
         }
 
-        // 7. Prevent duplicate membership
         boolean dejaMembre = appartenanceRepository
                 .findByUtilisateurIdAndEspaceId(
-                        request.utilisateurId(),
+                        utilisateur.getId(),
                         espace.getId()
                 )
                 .isPresent();
@@ -328,21 +302,21 @@ public class InvitationServiceImpl implements InvitationService {
             );
         }
 
-        // 8. Create membership
         Appartenance appartenance = new Appartenance();
 
-        appartenance.setUtilisateur(invitation.getUtilisateur());
+        appartenance.setUtilisateur(utilisateur);
         appartenance.setEspace(espace);
         appartenance.setRoleAttribue(invitation.getRole());
         appartenance.setRejointA(LocalDateTime.now());
 
-        appartenanceRepository.save(appartenance);
+        appartenanceRepository.saveAndFlush(appartenance);
 
-        // 9. Mark invitation as accepted
         invitation.setStatut(StatutInvitation.ACCEPTEE);
         invitation.setEstValide(false);
 
         invitationRepository.save(invitation);
+
+        sprintCapacityService.recalculerCapacitesEspace(espace.getId());
     }
 
     // =====================================================
@@ -351,32 +325,24 @@ public class InvitationServiceImpl implements InvitationService {
 
     @Override
     @Transactional
-    public void refuserInvitation(
-            Integer invitationId,
-            AcceptInvitationRequest request
-    ) {
+    public void refuserInvitation(Integer invitationId) {
 
-        // 1. Validate request
-        if (invitationId == null || invitationId <= 0
-                || request == null
-                || request.utilisateurId() == null
-                || request.utilisateurId() <= 0) {
-
+        if (invitationId == null || invitationId <= 0) {
             throw new IllegalArgumentException(
-                    "L'identifiant de l'invitation et de l'utilisateur sont obligatoires."
+                    "L'identifiant de l'invitation est invalide."
             );
         }
 
-        // 2. Lock and retrieve invitation
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+
         Invitation invitation = invitationRepository
                 .findByIdForUpdate(invitationId)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Invitation introuvable avec l'id : " + invitationId
+                        "Invitation introuvable : " + invitationId
                 ));
 
-        // 3. Verify recipient
         if (invitation.getUtilisateur() == null
-                || !request.utilisateurId().equals(
+                || !utilisateur.getId().equals(
                 invitation.getUtilisateur().getId()
         )) {
 
@@ -385,14 +351,12 @@ public class InvitationServiceImpl implements InvitationService {
             );
         }
 
-        // 4. Verify invitation status
         if (invitation.getStatut() != StatutInvitation.EN_ATTENTE) {
             throw new ConflictException(
                     "Cette invitation a déjà été traitée."
             );
         }
 
-        // 5. Verify validity and expiration
         if (!Boolean.TRUE.equals(invitation.getEstValide())
                 || invitation.getExpireA() == null
                 || !invitation.getExpireA().isAfter(LocalDateTime.now())) {
@@ -402,7 +366,6 @@ public class InvitationServiceImpl implements InvitationService {
             );
         }
 
-        // 6. Mark invitation as declined
         invitation.setStatut(StatutInvitation.REFUSEE);
         invitation.setEstValide(false);
 

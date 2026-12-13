@@ -1,22 +1,18 @@
 package com.ISICOD.ScrumApp.Controllers;
 
 import com.ISICOD.ScrumApp.DTOs.Espace.*;
-
-import java.util.List;
-
+import com.ISICOD.ScrumApp.DTOs.Invitation.CreateInvitationRequest;
+import com.ISICOD.ScrumApp.DTOs.Invitation.CreateInvitationResponse;
 import com.ISICOD.ScrumApp.Entities.Espace;
+import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
 import com.ISICOD.ScrumApp.Services.EspaceService;
+import com.ISICOD.ScrumApp.Services.InvitationService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-
-import org.springframework.http.HttpStatus;
-import com.ISICOD.ScrumApp.DTOs.Invitation.CreateInvitationRequest;
-import com.ISICOD.ScrumApp.DTOs.Invitation.CreateInvitationResponse;
-import com.ISICOD.ScrumApp.Services.InvitationService;
-import org.springframework.http.HttpStatus;
 
 @RestController
 @RequestMapping("/api/espaces")
@@ -25,6 +21,7 @@ public class EspaceController {
 
     private final EspaceService espaceService;
     private final InvitationService invitationService;
+    private final AuthenticatedUserService authenticatedUserService;
 
 
     @PostMapping
@@ -49,13 +46,6 @@ public class EspaceController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    @GetMapping
-    public ResponseEntity<List<Espace>> getAllEspaces() {
-
-        return ResponseEntity.ok(
-                espaceService.getAllEspaces()
-        );
-    }
 
     @PatchMapping("/{id}")
     public ResponseEntity<Espace> updateEspace(
@@ -97,16 +87,17 @@ public class EspaceController {
         );
     }
 
-    @GetMapping("/users/{utilisateurId}")
-    public ResponseEntity<List<UserEspaceDTO>> getUserEspaces(
-            @PathVariable Integer utilisateurId
-    ) {
+
+    @GetMapping("/me")
+    public ResponseEntity<List<UserEspaceDTO>> getMyEspaces() {
+        Integer utilisateurId = authenticatedUserService
+                .getCurrentUser()
+                .getId();
 
         return ResponseEntity.ok(
                 espaceService.getEspacesByUtilisateur(utilisateurId)
         );
     }
-
 
 
     @PostMapping("/{espaceId}/invitations")
@@ -142,22 +133,29 @@ public class EspaceController {
     @DeleteMapping("/{espaceId}/members/{membreId}")
     public ResponseEntity<Void> supprimerMembre(
             @PathVariable Integer espaceId,
-            @PathVariable Integer membreId,
-            @RequestBody RemoveMemberRequest request
+            @PathVariable Integer membreId
     ) {
-        espaceService.supprimerMembre(espaceId, membreId, request);
-
+        espaceService.supprimerMembre(espaceId, membreId);
         return ResponseEntity.noContent().build();
     }
 
 
     @DeleteMapping("/{espaceId}/members/me")
     public ResponseEntity<Void> quitterEspace(
-            @PathVariable Integer espaceId,
-            @RequestBody LeaveWorkspaceRequest request
+            @PathVariable Integer espaceId
     ) {
-        espaceService.quitterEspace(espaceId, request);
+        espaceService.quitterEspace(espaceId);
+        return ResponseEntity.noContent().build();
+    }
 
+
+
+    @PatchMapping("/{espaceId}/scrum-master/transfer")
+    public ResponseEntity<Void> transfererScrumMaster(
+            @PathVariable Integer espaceId,
+            @RequestBody TransferScrumMasterRequest request
+    ) {
+        espaceService.transfererScrumMaster(espaceId, request);
         return ResponseEntity.noContent().build();
     }
 

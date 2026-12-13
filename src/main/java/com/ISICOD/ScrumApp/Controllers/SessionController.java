@@ -17,7 +17,10 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Map;import com.ISICOD.ScrumApp.Entities.Utilisateur;
+import com.ISICOD.ScrumApp.Repositories.AppartenanceRepository;
+import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/sessions")
@@ -30,6 +33,9 @@ public class SessionController {
 
     private final VotePokerService votePokerService;
 
+    private final SessionRepository sessionRepository;
+    private final AuthenticatedUserService authenticatedUserService;
+    private final AppartenanceRepository appartenanceRepository;
 
     @PostMapping
     public ResponseEntity<Session> createSession(
@@ -150,6 +156,33 @@ public class SessionController {
     @GetMapping("/{sessionId}/poker")
     public ResponseEntity<PokerSessionDTO> getPokerSession(
             @PathVariable Integer sessionId) {
+
+        Session session = sessionRepository.findById(sessionId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Session introuvable avec id : " + sessionId
+                ));
+
+        if (session.getEspace() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cette session n'est associée à aucun espace Scrum"
+            );
+        }
+
+        Integer espaceId = session.getEspace().getId();
+
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+
+        appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(
+                        utilisateur.getId(),
+                        espaceId
+                )
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Vous n'êtes pas autorisé à consulter cette session Planning Poker"
+                ));
 
         return ResponseEntity.ok(
                 votePokerService.getPokerSession(sessionId)

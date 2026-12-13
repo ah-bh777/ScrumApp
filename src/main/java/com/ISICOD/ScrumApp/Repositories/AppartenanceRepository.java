@@ -19,4 +19,5 @@ public interface AppartenanceRepository extends JpaRepository<Appartenance, Inte
 
     List<Appartenance> findByEspaceId(Integer espaceId);
 
+    long countByEspaceId(Integer espaceId);
 }

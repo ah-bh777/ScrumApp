@@ -1,6 +1,7 @@
 package com.ISICOD.ScrumApp.Services.Impl;
 
 import com.ISICOD.ScrumApp.Entities.Notification;
+import com.ISICOD.ScrumApp.Entities.Utilisateur;
 import com.ISICOD.ScrumApp.Exceptions.ForbiddenException;
 import com.ISICOD.ScrumApp.Exceptions.ResourceNotFoundException;
 import com.ISICOD.ScrumApp.Repositories.NotificationRepository;
@@ -12,13 +13,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.Optional;import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
 
 @Service
 @RequiredArgsConstructor
 public class NotificationServiceImpl implements NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final AuthenticatedUserService authenticatedUserService;
 
     @Override
     public Notification createNotification(Notification notification) {
@@ -36,10 +38,26 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
+    @Transactional
     public void deleteNotification(Integer id) {
+
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+
         Notification notification = notificationRepository.findById(id)
-                .orElseThrow(() ->
-                        new RuntimeException("Notification introuvable avec l'id : " + id));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Notification introuvable : " + id
+                ));
+
+        if (notification.getUtilisateur() == null
+                || !Objects.equals(
+                notification.getUtilisateur().getId(),
+                utilisateur.getId()
+        )) {
+
+            throw new ForbiddenException(
+                    "Vous n'êtes pas autorisé à supprimer cette notification."
+            );
+        }
 
         notificationRepository.delete(notification);
     }
@@ -75,15 +93,21 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     @Transactional
-    public Notification markAsRead(Integer notificationId, Integer utilisateurId) {
+    public Notification markAsRead(Integer notificationId) {
+
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+
         Notification notification = notificationRepository.findById(notificationId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Notification introuvable : " + notificationId
                 ));
 
-        if (utilisateurId == null
-                || notification.getUtilisateur() == null
-                || !Objects.equals(notification.getUtilisateur().getId(), utilisateurId)) {
+        if (notification.getUtilisateur() == null
+                || !Objects.equals(
+                notification.getUtilisateur().getId(),
+                utilisateur.getId()
+        )) {
+
             throw new ForbiddenException(
                     "Vous ne pouvez pas modifier cette notification."
             );
@@ -99,13 +123,12 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     @Transactional
-    public int markAllAsRead(Integer utilisateurId) {
-        if (utilisateurId == null) {
-            throw new ForbiddenException("Utilisateur requis.");
-        }
+    public int markAllAsRead() {
+
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
 
         List<Notification> notifications =
-                notificationRepository.findByUtilisateurId(utilisateurId);
+                notificationRepository.findByUtilisateurId(utilisateur.getId());
 
         LocalDateTime now = LocalDateTime.now();
 

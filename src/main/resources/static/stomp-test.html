@@ -36,9 +36,26 @@
 
         input {
             padding: 10px;
-            width: 100px;
             border: 1px solid #d1d5db;
             border-radius: 6px;
+            box-sizing: border-box;
+        }
+
+        #userId {
+            width: 100px;
+        }
+
+        #accessToken {
+            width: 100%;
+            margin-top: 8px;
+        }
+
+        .token-field {
+            margin-bottom: 20px;
+        }
+
+        .token-field label {
+            font-weight: bold;
         }
 
         button {
@@ -87,6 +104,12 @@
             white-space: pre-wrap;
             overflow-wrap: anywhere;
         }
+
+        .hint {
+            font-size: 13px;
+            color: #6b7280;
+            margin-top: 7px;
+        }
     </style>
 </head>
 <body>
@@ -94,13 +117,32 @@
 <div class="container">
     <h1>Scrum Platform - Real-Time Notifications</h1>
 
+    <div class="token-field">
+        <label for="accessToken">Keycloak Access Token (JWT)</label>
+        <input
+                type="password"
+                id="accessToken"
+                placeholder="Paste your Keycloak access token"
+                autocomplete="off"
+        >
+        <div class="hint">
+            Use a Keycloak access token, not an ID token.
+            The token is sent in the STOMP CONNECT frame.
+        </div>
+    </div>
+
     <div class="controls">
         <label for="userId">User ID:</label>
         <input type="number" id="userId" value="6" min="1">
 
         <button id="connectBtn" onclick="connect()">Connect</button>
         <button id="subscribeBtn" onclick="subscribe()" disabled>Subscribe</button>
-        <button id="disconnectBtn" class="disconnect" onclick="disconnect()" disabled>
+        <button
+                id="disconnectBtn"
+                class="disconnect"
+                onclick="disconnect()"
+                disabled
+        >
             Disconnect
         </button>
     </div>
@@ -161,6 +203,14 @@
             return;
         }
 
+        const token = document.getElementById("accessToken").value.trim();
+
+        if (!token) {
+            log("Keycloak access token is required");
+            setStatus("JWT Required");
+            return;
+        }
+
         stompConnected = false;
         currentSubscription = null;
 
@@ -170,12 +220,14 @@
         socket = new WebSocket("ws://localhost:8080/ws");
 
         socket.onopen = function () {
-            log("WebSocket connected");
+            log("WebSocket handshake successful");
+            log("Sending STOMP CONNECT with JWT");
 
             sendFrame("CONNECT", {
                 "accept-version": "1.2",
                 "host": "localhost",
-                "heart-beat": "0,0"
+                "heart-beat": "0,0",
+                "Authorization": "Bearer " + token
             });
         };
 
@@ -195,7 +247,7 @@
                     stompConnected = true;
                     setStatus("STOMP Connected");
                     updateButtons(true);
-                    log("STOMP connected successfully");
+                    log("JWT authentication successful");
                 }
 
                 if (frame.startsWith("MESSAGE")) {
@@ -203,7 +255,8 @@
                 }
 
                 if (frame.startsWith("RECEIPT")) {
-                    log("Subscription confirmed by broker");
+                    log("Broker receipt received");
+                    setStatus("Subscription confirmed");
                 }
 
                 if (frame.startsWith("ERROR")) {
@@ -227,6 +280,10 @@
             updateButtons(false);
 
             log("WebSocket disconnected. Code: " + event.code);
+
+            if (event.reason) {
+                log("Reason: " + event.reason);
+            }
         };
     }
 
@@ -247,6 +304,7 @@
             sendFrame("UNSUBSCRIBE", {
                 "id": currentSubscription
             });
+            currentSubscription = null;
         }
 
         subscriptionCounter++;
@@ -264,7 +322,7 @@
         currentSubscription = subscriptionId;
 
         log("Subscription requested: " + destination);
-        setStatus("Subscribed to user " + userId);
+        setStatus("Subscription requested for user " + userId);
     }
 
     function handleNotification(frame) {
@@ -328,7 +386,9 @@
         }
 
         if (socket.readyState === WebSocket.OPEN && stompConnected) {
-            sendFrame("DISCONNECT");
+            sendFrame("DISCONNECT", {
+                "receipt": "disconnect-receipt"
+            });
         }
 
         socket.close();

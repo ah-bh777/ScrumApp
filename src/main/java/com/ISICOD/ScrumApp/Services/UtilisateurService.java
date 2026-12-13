@@ -24,8 +24,6 @@ public interface UtilisateurService {
 
     public List<UtilisateurInvitationDTO> getInvitationByUtilisateur(Integer utilisateurId);
 
-    List<UtilisateurNotificationDTO> getNotificationsByUtilisateur(Integer utilisateurId);
-
     List<UtilisateurSessionDTO> getSessionsByUtilisateur(Integer utilisateurId);
 
     List<UtilisateurDailyContentDTO> getDailyContentsByUtilisateur(Integer utilisateurId);
@@ -33,4 +31,8 @@ public interface UtilisateurService {
     UtilisateurRetroDTO getRetroByUtilisateur(Integer utilisateurId);
 
     UtilisateurPokerDTO getPokerByUtilisateur(Integer utilisateurId);
+
+    List<UtilisateurNotificationDTO> getMyNotifications();
+
+    CurrentUserDTO updateMyProfile(UpdateMyProfileRequest request);
 }

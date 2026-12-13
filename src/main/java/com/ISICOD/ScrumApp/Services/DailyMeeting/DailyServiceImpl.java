@@ -1,4 +1,3 @@
-
 package com.ISICOD.ScrumApp.Services.DailyMeeting;
 
 import com.ISICOD.ScrumApp.DTOs.DailyMeeting.*;
@@ -29,8 +28,9 @@ import com.ISICOD.ScrumApp.Repositories.SessionRepository;
 import com.ISICOD.ScrumApp.Repositories.SprintRepository;
 import com.ISICOD.ScrumApp.Repositories.SprintUserStoryRepository;
 import com.ISICOD.ScrumApp.Repositories.TypeSessionRepository;
-import com.ISICOD.ScrumApp.Repositories.UtilisateurRepository;
 import com.ISICOD.ScrumApp.Services.Builders.DailyMeeting.DailyMeetingBuilder;
+import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
+import com.ISICOD.ScrumApp.Services.Impl.DailyNotificationServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,13 +38,14 @@ import com.ISICOD.ScrumApp.Repositories.DailyStoryReservationRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Objects;
+import java.util.Objects;import com.ISICOD.ScrumApp.Enums.StatutSprint;
 
 @Service
 @RequiredArgsConstructor
 @Transactional
 public class DailyServiceImpl implements DailyService {
 
+    private final AuthenticatedUserService authenticatedUserService;
     private final SessionRepository sessionRepository;
     private final EspaceRepository espaceRepository;
     private final SprintRepository sprintRepository;
@@ -52,176 +53,98 @@ public class DailyServiceImpl implements DailyService {
     private final ParticipantSessionRepository participantSessionRepository;
     private final DailyContentRepository dailyContentRepository;
     private final SprintUserStoryRepository sprintUserStoryRepository;
-    private final UtilisateurRepository utilisateurRepository;
     private final AppartenanceRepository appartenanceRepository;
     private final DailyMeetingBuilder dailyMeetingBuilder;
     private final DailyWebSocketPublisher dailyWebSocketPublisher;
     private final DailyStoryReservationRepository reservationRepository;
-
-
-    // ============================================================
-    // GET DAILY
-    // ============================================================
+    private final DailyNotificationServiceImpl dailyNotificationService;
 
     @Override
     @Transactional(readOnly = true)
     public DailyDTO getDaily(Integer sessionId) {
-
         Session session = getSession(sessionId);
-
         validateDailySession(session);
+        requireWorkspaceMembership(session.getEspace().getId());
 
-        /*
-         * Only ACTIVE participants are returned to the frontend.
-         *
-         * We keep inactive ParticipantSession records in the database
-         * because they may still be referenced by DailyContent.
-         */
-        List<ParticipantSession> participants =
-                participantSessionRepository.findAll()
-                        .stream()
-                        .filter(p ->
-                                p.getSession() != null
-                                        && p.getSession().getId().equals(sessionId)
-                                        && Boolean.TRUE.equals(p.getActif())
-                        )
-                        .toList();
+        List<ParticipantSession> participants = participantSessionRepository.findAll()
+                .stream()
+                .filter(p -> p.getSession() != null
+                        && p.getSession().getId().equals(sessionId)
+                        && Boolean.TRUE.equals(p.getActif()))
+                .toList();
 
-        List<DailyContent> contents =
-                dailyContentRepository.findBySessionId(sessionId);
-
-        return dailyMeetingBuilder.buildDaily(
-                session,
-                participants,
-                contents
-        );
+        List<DailyContent> contents = dailyContentRepository.findBySessionId(sessionId);
+        return dailyMeetingBuilder.buildDaily(session, participants, contents);
     }
-
-
-    // ============================================================
-    // GET ACTIVE DAILY
-    // ============================================================
 
     @Override
     @Transactional(readOnly = true)
     public DailyDTO getActiveDaily(Integer espaceId) {
-
-        Session session =
-                sessionRepository
-                        .findFirstByEspaceIdAndTypeSessionCodeAndStatusOrderByIdDesc(
-                                espaceId,
-                                TypeSessionCode.DAILY,
-                                StatutSession.ACTIVE
-                        )
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Aucune Daily active pour ce workspace."
-                                )
-                        );
-
+        requireWorkspaceMembership(espaceId);
+        Session session = sessionRepository
+                .findFirstByEspaceIdAndTypeSessionCodeAndStatusOrderByIdDesc(
+                        espaceId, TypeSessionCode.DAILY, StatutSession.ACTIVE)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Aucune Daily active pour ce workspace."));
         return getDaily(session.getId());
     }
-
-
-    // ============================================================
-    // GET STORIES OF A SPRINT
-    // ============================================================
 
     @Override
     @Transactional(readOnly = true)
     public List<DailyStoryOptionDTO> getDailyStories(Integer sprintId) {
-
         Sprint sprint = sprintRepository.findById(sprintId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Sprint introuvable : " + sprintId
-                        )
-                );
-
-        return sprintUserStoryRepository
-                .findBySprintId(sprint.getId())
-                .stream()
-                .map(dailyMeetingBuilder::buildStoryOption)
-                .toList();
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Sprint introuvable : " + sprintId));
+        if (sprint.getEspace() == null) {
+            throw new ResourceNotFoundException("Aucun espace associé à ce sprint.");
+        }
+        requireWorkspaceMembership(sprint.getEspace().getId());
+        return sprintUserStoryRepository.findBySprintId(sprint.getId())
+                .stream().map(dailyMeetingBuilder::buildStoryOption).toList();
     }
-
-
-    // ============================================================
-    // CREATE DAILY
-    // ============================================================
 
     @Override
     public DailyDTO createDaily(
             Integer espaceId,
             Integer sprintId,
-            Integer utilisateurId,
             DailySessionRequestDTO request) {
 
         Espace espace = espaceRepository.findById(espaceId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Workspace introuvable : " + espaceId
-                        )
-                );
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Workspace introuvable : " + espaceId
+                ));
 
         Sprint sprint = sprintRepository.findById(sprintId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Sprint introuvable : " + sprintId
-                        )
-                );
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Sprint introuvable : " + sprintId
+                ));
 
-        Utilisateur utilisateur = utilisateurRepository.findById(utilisateurId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Utilisateur introuvable : " + utilisateurId
-                        )
-                );
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
 
-
-        /*
-         * Vérifie que le sprint appartient bien au workspace.
-         */
         if (sprint.getEspace() == null
                 || !sprint.getEspace().getId().equals(espaceId)) {
-
             throw new BadRequestException(
                     "Le sprint n'appartient pas à ce workspace."
             );
         }
 
+        Appartenance appartenance = appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(utilisateur.getId(), espaceId)
+                .orElseThrow(() -> new ForbiddenException(
+                        "L'utilisateur n'est pas membre de ce workspace."
+                ));
 
-        /*
-         * Vérifie que l'utilisateur appartient au workspace.
-         */
-        Appartenance appartenance =
-                appartenanceRepository
-                        .findByUtilisateurIdAndEspaceId(
-                                utilisateurId,
-                                espaceId
-                        )
-                        .orElseThrow(() ->
-                                new ForbiddenException(
-                                        "L'utilisateur n'est pas membre de ce workspace."
-                                )
-                        );
-
-
-        /*
-         * Seul le SCRUM_MASTER peut créer une Daily.
-         */
-        if (appartenance.getRoleAttribue()
-                != RoleEspace.SCRUM_MASTER) {
-
+        if (appartenance.getRoleAttribue() != RoleEspace.SCRUM_MASTER) {
             throw new ForbiddenException(
                     "Seul le SCRUM_MASTER peut créer une Daily."
             );
         }
 
-
-        /*
-         * Récupération du type DAILY.
-         */
+        if (sprint.getStatut() != StatutSprint.ACTIF) {
+            throw new ConflictException(
+                    "Une Daily ne peut être créée que dans un sprint actif."
+            );
+        }
         TypeSession typeDaily =
                 typeSessionRepository
                         .findByCode(TypeSessionCode.DAILY)
@@ -231,11 +154,6 @@ public class DailyServiceImpl implements DailyService {
                                 )
                         );
 
-
-        /*
-         * Vérifie qu'il n'existe pas déjà
-         * une Daily ACTIVE dans ce workspace.
-         */
         boolean activeDailyExists =
                 sessionRepository
                         .findFirstByEspaceIdAndTypeSessionCodeAndStatusOrderByIdDesc(
@@ -252,10 +170,6 @@ public class DailyServiceImpl implements DailyService {
             );
         }
 
-
-        /*
-         * Création de la session Daily.
-         */
         Session session = Session.builder()
                 .titre(request.getTitre())
                 .commenceA(LocalDateTime.now())
@@ -268,11 +182,6 @@ public class DailyServiceImpl implements DailyService {
 
         session = sessionRepository.save(session);
 
-
-        /*
-         * Le créateur devient automatiquement ANIMATEUR
-         * et est actif dans la Daily.
-         */
         ParticipantSession participant =
                 ParticipantSession.builder()
                         .pseudo(
@@ -289,11 +198,8 @@ public class DailyServiceImpl implements DailyService {
                         .build();
 
         participantSessionRepository.save(participant);
+        dailyNotificationService.notifierDebutDaily(session);
 
-
-        /*
-         * Notification WebSocket.
-         */
         DailyWebSocketEventDTO event =
                 DailyWebSocketEventDTO.builder()
                         .event(DailyEventType.DAILY_CREATED)
@@ -311,11 +217,6 @@ public class DailyServiceImpl implements DailyService {
         return getDaily(session.getId());
     }
 
-
-    // ============================================================
-    // JOIN DAILY
-    // ============================================================
-
     @Override
     public DailyDTO joinDaily(
             Integer sessionId,
@@ -325,10 +226,6 @@ public class DailyServiceImpl implements DailyService {
 
         validateDailySession(session);
 
-
-        /*
-         * Une Daily TERMINEE ne peut plus être rejointe.
-         */
         if (session.getStatus() == StatutSession.TERMINEE) {
 
             throw new ConflictException(
@@ -336,48 +233,19 @@ public class DailyServiceImpl implements DailyService {
             );
         }
 
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
 
-        Utilisateur utilisateur =
-                utilisateurRepository
-                        .findById(request.getUtilisateurId())
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Utilisateur introuvable : "
-                                                + request.getUtilisateurId()
-                                )
-                        );
+        Appartenance appartenance = appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(utilisateur.getId(), session.getEspace().getId())
+                .orElseThrow(() -> new ForbiddenException(
+                        "L'utilisateur n'est pas membre de ce workspace."));
 
-
-        /*
-         * Vérifie que l'utilisateur appartient au workspace
-         * de la Daily.
-         */
-        Appartenance appartenance =
-                appartenanceRepository
-                        .findByUtilisateurIdAndEspaceId(
-                                request.getUtilisateurId(),
-                                session.getEspace().getId()
-                        )
-                        .orElseThrow(() ->
-                                new ForbiddenException(
-                                        "L'utilisateur n'est pas membre de ce workspace."
-                                )
-                        );
-
-
-        /*
-         * Par défaut, un utilisateur rejoint comme PARTICIPANT.
-         */
         RoleSession role = request.getRoleSession();
 
         if (role == null) {
             role = RoleSession.PARTICIPANT;
         }
 
-
-        /*
-         * Seul un SCRUM_MASTER peut être ANIMATEUR.
-         */
         if (role == RoleSession.ANIMATEUR
                 && appartenance.getRoleAttribue()
                 != RoleEspace.SCRUM_MASTER) {
@@ -387,11 +255,6 @@ public class DailyServiceImpl implements DailyService {
             );
         }
 
-
-        /*
-         * Si aucun pseudo n'est fourni,
-         * on utilise prénom + nom.
-         */
         String pseudo = request.getPseudo();
 
         if (pseudo == null || pseudo.isBlank()) {
@@ -400,36 +263,16 @@ public class DailyServiceImpl implements DailyService {
                     + utilisateur.getNom();
         }
 
-
-        /*
-         * Cherche un ancien ParticipantSession.
-         *
-         * Cas 1:
-         * participant existe + actif=true
-         * => déjà dans la Daily => 409
-         *
-         * Cas 2:
-         * participant existe + actif=false
-         * => il avait quitté => on le réactive
-         *
-         * Cas 3:
-         * participant n'existe pas
-         * => on crée un nouveau ParticipantSession
-         */
         ParticipantSession participant =
                 participantSessionRepository
                         .findBySessionIdAndUtilisateurId(
                                 sessionId,
-                                request.getUtilisateurId()
+                                utilisateur.getId()
                         )
                         .orElse(null);
 
-
         if (participant != null) {
 
-            /*
-             * L'utilisateur est déjà actif.
-             */
             if (Boolean.TRUE.equals(participant.getActif())) {
 
                 throw new ConflictException(
@@ -437,11 +280,6 @@ public class DailyServiceImpl implements DailyService {
                 );
             }
 
-
-            /*
-             * L'utilisateur avait quitté la Daily.
-             * On réactive le même ParticipantSession.
-             */
             participant.setActif(true);
             participant.setPseudo(pseudo);
             participant.setRoleSession(role);
@@ -450,9 +288,6 @@ public class DailyServiceImpl implements DailyService {
 
         } else {
 
-            /*
-             * Première participation à cette Daily.
-             */
             participant =
                     ParticipantSession.builder()
                             .pseudo(pseudo)
@@ -465,13 +300,8 @@ public class DailyServiceImpl implements DailyService {
                             .build();
         }
 
-
         participantSessionRepository.save(participant);
 
-
-        /*
-         * Notification WebSocket.
-         */
         DailyWebSocketEventDTO event =
                 DailyWebSocketEventDTO.builder()
                         .event(DailyEventType.PARTICIPANT_JOINED)
@@ -492,11 +322,6 @@ public class DailyServiceImpl implements DailyService {
         return getDaily(sessionId);
     }
 
-
-    // ============================================================
-    // LEAVE DAILY
-    // ============================================================
-
     @Override
     public DailyDTO leaveDaily(
             Integer sessionId,
@@ -506,11 +331,7 @@ public class DailyServiceImpl implements DailyService {
 
         validateDailySession(session);
 
-        /*
-         * On ne peut quitter qu'une Daily encore active.
-         */
         validateActiveDaily(session);
-
 
         ParticipantSession participant =
                 participantSessionRepository
@@ -522,11 +343,6 @@ public class DailyServiceImpl implements DailyService {
                                 )
                         );
 
-
-        /*
-         * Vérifie que le participant appartient
-         * bien à cette Daily.
-         */
         if (participant.getSession() == null
                 || !participant.getSession().getId().equals(sessionId)) {
 
@@ -535,10 +351,13 @@ public class DailyServiceImpl implements DailyService {
             );
         }
 
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+        requireWorkspaceMembership(session.getEspace().getId());
+        if (participant.getUtilisateur() == null
+                || !Objects.equals(participant.getUtilisateur().getId(), utilisateur.getId())) {
+            throw new ForbiddenException("Vous ne pouvez quitter que votre propre participation.");
+        }
 
-        /*
-         * Le participant est déjà parti.
-         */
         if (!Boolean.TRUE.equals(participant.getActif())) {
 
             throw new ConflictException(
@@ -546,24 +365,11 @@ public class DailyServiceImpl implements DailyService {
             );
         }
 
-
-        /*
-         * IMPORTANT:
-         *
-         * On ne supprime PAS ParticipantSession.
-         *
-         * On le désactive seulement afin de conserver
-         * les contenus Daily et l'historique.
-         */
         participant.setActif(false);
         participant.setQuitteA(LocalDateTime.now());
 
         participantSessionRepository.save(participant);
 
-
-        /*
-         * Notification WebSocket.
-         */
         DailyWebSocketEventDTO event =
                 DailyWebSocketEventDTO.builder()
                         .event(DailyEventType.PARTICIPANT_LEFT)
@@ -584,29 +390,25 @@ public class DailyServiceImpl implements DailyService {
         return getDaily(sessionId);
     }
 
-
-    // ============================================================
-    // ADD CONTENT
-    // ============================================================
-
     @Override
     public DailyDTO addContent(Integer sessionId, DailyContentRequestDTO request) {
         Session session = getSession(sessionId);
         validateActiveDaily(session);
 
-        if (request == null || request.getUtilisateurId() == null
-                || request.getParticipantSessionId() == null
+        if (request == null || request.getParticipantSessionId() == null
                 || request.getSprintUserStoryId() == null
                 || request.getType() == null
                 || request.getDescription() == null
                 || request.getDescription().isBlank()) {
             throw new BadRequestException(
-                    "utilisateurId, participantSessionId, sprintUserStoryId, type et description sont obligatoires."
+                    "participantSessionId, sprintUserStoryId, type et description sont obligatoires."
             );
         }
 
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+        requireWorkspaceMembership(session.getEspace().getId());
         ParticipantSession participant = lockWritingParticipant(
-                sessionId, request.getUtilisateurId(), request.getParticipantSessionId());
+                sessionId, utilisateur.getId(), request.getParticipantSessionId());
         SprintUserStory story = lockAndValidateStory(session, request.getSprintUserStoryId());
         requireOwnedActiveReservation(sessionId, story.getId(), participant);
 
@@ -627,24 +429,20 @@ public class DailyServiceImpl implements DailyService {
         return getDaily(sessionId);
     }
 
-    // ============================================================
-    // UPDATE CONTENT
-    // ============================================================
-
     @Override
     public DailyDTO updateContent(
             Integer sessionId,
             Integer dailyContentId,
             DailyContentUpdateDTO request) {
 
-
-
         Session session = getSession(sessionId);
         validateActiveDaily(session);
 
-        if (request == null || request.getUtilisateurId() == null) {
-            throw new BadRequestException("utilisateurId est obligatoire.");
+        if (request == null) {
+            throw new BadRequestException("La requête est obligatoire.");
         }
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+        requireWorkspaceMembership(session.getEspace().getId());
 
         DailyContent content = dailyContentRepository.findById(dailyContentId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -656,11 +454,9 @@ public class DailyServiceImpl implements DailyService {
         }
 
         Integer participantId = content.getParticipantSession().getId();
-
-        // Editing an existing contribution is allowed after submission.
         ParticipantSession participant = lockContributionOwner(
                 sessionId,
-                request.getUtilisateurId(),
+                utilisateur.getId(),
                 participantId
         );
 
@@ -690,9 +486,6 @@ public class DailyServiceImpl implements DailyService {
                     lockAndValidateStory(session, storyId)
             );
         }
-
-        // Only require reservation for a selected target Story.
-        // Preserve existing reservation ownership rules.
         if (targetStoryId != null) {
             requireOwnedActiveReservation(
                     sessionId, targetStoryId, participant);
@@ -731,32 +524,17 @@ public class DailyServiceImpl implements DailyService {
         return getDaily(sessionId);
     }
 
-    // ============================================================
-    // DELETE CONTENT
-    // ============================================================
-
-
     @Override
     public void deleteContent(
             Integer sessionId,
-            Integer dailyContentId,
-            Integer utilisateurId) {
-
-        // 1. Verify the Daily exists and is active.
+            Integer dailyContentId) {
         Session session = getSession(sessionId);
         validateActiveDaily(session);
-
-        if (utilisateurId == null) {
-            throw new BadRequestException(
-                    "utilisateurId est obligatoire.");
-        }
-
-        // 2. Find the contribution.
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+        requireWorkspaceMembership(session.getEspace().getId());
         DailyContent content = dailyContentRepository.findById(dailyContentId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Contenu Daily introuvable : " + dailyContentId));
-
-        // 3. Ensure it belongs to the requested Daily.
         if (content.getSession() == null
                 || !Objects.equals(
                 content.getSession().getId(),
@@ -765,26 +543,16 @@ public class DailyServiceImpl implements DailyService {
             throw new BadRequestException(
                     "Ce contenu n'appartient pas à cette Daily.");
         }
-
-        // 4. Verify ownership without blocking submitted participants.
         ParticipantSession participant = lockContributionOwner(
                 sessionId,
-                utilisateurId,
+                utilisateur.getId(),
                 content.getParticipantSession().getId()
         );
-
-        // IMPORTANT:
-        // Do not reject participant.getSoumise() == true.
-        // Submitted participants can delete existing contributions.
-
-        // 7. Handle optional User Story safely.
         SprintUserStory story = content.getSprintUserStory();
 
         Integer storyId = story != null
                 ? story.getId()
                 : null;
-
-        // 8. Validate the Story and reservation only when present.
         if (storyId != null) {
 
             lockAndValidateStory(session, storyId);
@@ -795,16 +563,10 @@ public class DailyServiceImpl implements DailyService {
                     participant
             );
         }
-
-        // 9. Build the DTO before deleting the entity.
         DailyContentDTO deletedContent =
                 dailyMeetingBuilder.buildContent(content);
-
-        // 10. Delete the existing contribution.
         dailyContentRepository.delete(content);
         dailyContentRepository.flush();
-
-        // 11. Notify connected participants.
         dailyWebSocketPublisher.publish(
                 sessionId,
                 DailyWebSocketEventDTO.builder()
@@ -815,28 +577,19 @@ public class DailyServiceImpl implements DailyService {
         );
     }
 
-
-    // ============================================================
-    // RESET MY SUBMISSION
-    // ============================================================
-
     @Override
-    public DailyDTO resetMySubmission(Integer sessionId, Integer authenticatedUtilisateurId) {
+    public DailyDTO resetMySubmission(Integer sessionId) {
         Session session = getSession(sessionId);
         validateActiveDaily(session);
-
-        if (authenticatedUtilisateurId == null) {
-            throw new ForbiddenException("Utilisateur authentifié requis.");
-        }
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+        requireWorkspaceMembership(session.getEspace().getId());
 
         ParticipantSession participant = participantSessionRepository
-                .findBySessionIdAndUtilisateurId(sessionId, authenticatedUtilisateurId)
+                .findBySessionIdAndUtilisateurId(sessionId, utilisateur.getId())
                 .orElseThrow(() -> new ForbiddenException(
                         "Vous ne participez pas à cette Daily."));
-
-        // Use the existing locking query so reset and submit serialize on the participant.
         participant = lockContributionOwner(
-                sessionId, authenticatedUtilisateurId, participant.getId());
+                sessionId, utilisateur.getId(), participant.getId());
 
         if (!Boolean.TRUE.equals(participant.getSoumise())) {
             throw new ConflictException("Vous n'avez pas de soumission à réinitialiser.");
@@ -850,13 +603,9 @@ public class DailyServiceImpl implements DailyService {
                 .filter(content -> content.getParticipantSession() != null
                         && Objects.equals(content.getParticipantSession().getId(), ownerParticipantId))
                 .toList();
-
-        // Snapshot DTOs before deleting JPA entities.
         List<DailyContentDTO> removedContents = ownedContents.stream()
                 .map(dailyMeetingBuilder::buildContent)
                 .toList();
-
-        // Only release reservations owned by this participant in this session.
         List<DailyStoryReservation> ownedReservations = reservationRepository
                 .findAll()
                 .stream()
@@ -875,9 +624,6 @@ public class DailyServiceImpl implements DailyService {
         participant.setSoumise(false);
         participant.setSoumise_a(null);
         participantSessionRepository.saveAndFlush(participant);
-
-        // A single event tells every client to clear this participant's submitted state.
-        // CONTENT_DELETED events preserve compatibility with existing contribution feeds.
         for (DailyContentDTO removed : removedContents) {
             dailyWebSocketPublisher.publish(sessionId, DailyWebSocketEventDTO.builder()
                     .event(DailyEventType.CONTENT_DELETED)
@@ -895,44 +641,35 @@ public class DailyServiceImpl implements DailyService {
         return getDaily(sessionId);
     }
 
-    // ============================================================
-    // UPDATE SESSION STATUS
-    // ============================================================
-
     @Override
     public DailyDTO updateSessionStatus(
             Integer sessionId,
-            Integer utilisateurId,
             SessionStatusUpdateDTO request) {
 
         Session session = getSession(sessionId);
-
         validateDailySession(session);
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+        requireWorkspaceMembership(session.getEspace().getId());
 
+        if (session.getStatus() == StatutSession.TERMINEE) {
+            throw new ConflictException(
+                    "Une Daily terminée ne peut pas être rouverte."
+            );
+        }
 
-        if (request.getStatut() == null) {
+        if (request == null || request.getStatut() == null) {
 
             throw new BadRequestException(
                     "Le statut est obligatoire."
             );
         }
 
-
-        /*
-         * TERMINEE est un cas particulier.
-         *
-         * Le Scrum Master doit pouvoir terminer la Daily
-         * même s'il a précédemment quitté la réunion.
-         *
-         * On vérifie donc son rôle WORKSPACE,
-         * et non pas son ParticipantSession actif.
-         */
         if (request.getStatut() == StatutSession.TERMINEE) {
 
             Appartenance appartenance =
                     appartenanceRepository
                             .findByUtilisateurIdAndEspaceId(
-                                    utilisateurId,
+                                    utilisateur.getId(),
                                     session.getEspace().getId()
                             )
                             .orElseThrow(() ->
@@ -951,16 +688,11 @@ public class DailyServiceImpl implements DailyService {
 
         } else {
 
-            /*
-             * Pour les autres changements de statut,
-             * on conserve la règle existante:
-             * l'utilisateur doit être un ANIMATEUR actif.
-             */
             ParticipantSession participant =
                     participantSessionRepository
                             .findBySessionIdAndUtilisateurId(
                                     sessionId,
-                                    utilisateurId
+                                    utilisateur.getId()
                             )
                             .orElseThrow(() ->
                                     new ForbiddenException(
@@ -969,7 +701,6 @@ public class DailyServiceImpl implements DailyService {
                             );
 
             validateActiveParticipant(participant);
-
 
             if (participant.getRoleSession()
                     != RoleSession.ANIMATEUR) {
@@ -980,14 +711,8 @@ public class DailyServiceImpl implements DailyService {
             }
         }
 
-
         session.setStatus(request.getStatut());
 
-
-        /*
-         * Si la Daily est terminée,
-         * on enregistre la date de fin.
-         */
         if (request.getStatut()
                 == StatutSession.TERMINEE) {
 
@@ -995,7 +720,9 @@ public class DailyServiceImpl implements DailyService {
         }
 
         sessionRepository.save(session);
-
+        if (request.getStatut() == StatutSession.TERMINEE) {
+            dailyNotificationService.notifierFinDaily(session);
+        }
 
         DailyWebSocketEventDTO event =
                 DailyWebSocketEventDTO.builder()
@@ -1011,13 +738,21 @@ public class DailyServiceImpl implements DailyService {
                 event
         );
 
+        dailyWebSocketPublisher.publishToWorkspace(
+                session.getEspace().getId(),
+                event
+        );
+
         return getDaily(sessionId);
     }
 
-
-    // ============================================================
-    // PRIVATE METHODS
-    // ============================================================
+    private void requireWorkspaceMembership(Integer espaceId) {
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+        appartenanceRepository.findByUtilisateurIdAndEspaceId(
+                        utilisateur.getId(), espaceId)
+                .orElseThrow(() -> new ForbiddenException(
+                        "Vous n'êtes pas membre de ce workspace."));
+    }
 
     private Session getSession(Integer sessionId) {
 
@@ -1028,7 +763,6 @@ public class DailyServiceImpl implements DailyService {
                         )
                 );
     }
-
 
     private void validateDailySession(Session session) {
 
@@ -1041,7 +775,6 @@ public class DailyServiceImpl implements DailyService {
             );
         }
     }
-
 
     private void validateActiveDaily(Session session) {
 
@@ -1056,7 +789,6 @@ public class DailyServiceImpl implements DailyService {
         }
     }
 
-
     private void validateActiveParticipant(
             ParticipantSession participant) {
 
@@ -1067,7 +799,6 @@ public class DailyServiceImpl implements DailyService {
             );
         }
     }
-
 
     private void validateCanWrite(
             ParticipantSession participant) {
@@ -1080,11 +811,6 @@ public class DailyServiceImpl implements DailyService {
             );
         }
     }
-
-
-    // ============================================================
-    // RESERVATION OWNERSHIP FOR DRAFT ENDPOINTS
-    // ============================================================
 
     private ParticipantSession lockContributionOwner(
             Integer sessionId,
@@ -1163,11 +889,6 @@ public class DailyServiceImpl implements DailyService {
         }
     }
 
-    // ============================================================
-    // FINALIZE DAILY SUBMISSION
-    // ============================================================
-
-
     @Override
     public DailyDTO submitDaily(
             Integer sessionId,
@@ -1176,14 +897,11 @@ public class DailyServiceImpl implements DailyService {
         Session session = getSession(sessionId);
         validateActiveDaily(session);
 
-        if (request == null
-                || request.getUtilisateurId() == null
-                || request.getParticipantSessionId() == null) {
-
-            throw new BadRequestException(
-                    "utilisateurId et participantSessionId sont obligatoires."
-            );
+        if (request == null || request.getParticipantSessionId() == null) {
+            throw new BadRequestException("participantSessionId est obligatoire.");
         }
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+        requireWorkspaceMembership(session.getEspace().getId());
 
         if (request.getContents() == null
                 || request.getContents().isEmpty()) {
@@ -1207,7 +925,7 @@ public class DailyServiceImpl implements DailyService {
 
         if (participant.getUtilisateur() == null
                 || !participant.getUtilisateur().getId()
-                .equals(request.getUtilisateurId())) {
+                .equals(utilisateur.getId())) {
 
             throw new ForbiddenException(
                     "Ce participant ne correspond pas à l'utilisateur."
@@ -1222,8 +940,6 @@ public class DailyServiceImpl implements DailyService {
                     "Vous avez déjà soumis votre contribution pour cette Daily."
             );
         }
-
-        // 2. Validate the complete request before writing.
         for (DailySubmissionContentDTO item : request.getContents()) {
 
             if (item == null
@@ -1236,9 +952,6 @@ public class DailyServiceImpl implements DailyService {
                 );
             }
         }
-
-        // 3. Lock all selected Stories in a consistent order.
-        // Multiple contributions may reference the same Story.
         List<Integer> storyIds = request.getContents()
                 .stream()
                 .map(DailySubmissionContentDTO::getSprintUserStoryId)
@@ -1270,8 +983,6 @@ public class DailyServiceImpl implements DailyService {
                         "Une User Story n'appartient pas au sprint de cette Daily."
                 );
             }
-
-            // 4. Verify reservation ownership.
             var reservation = reservationRepository
                     .findBySessionIdAndSprintUserStoryId(
                             sessionId,
@@ -1293,8 +1004,6 @@ public class DailyServiceImpl implements DailyService {
                                 + " est réservée par un autre participant."
                 );
             }
-
-            // The reservation may have expired.
             if (!reservation.getExpiresAt()
                     .isAfter(LocalDateTime.now())) {
 
@@ -1307,8 +1016,6 @@ public class DailyServiceImpl implements DailyService {
 
             stories.put(storyId, story);
         }
-
-        // 5. Build contributions after all checks succeed.
         List<DailyContent> contents = new java.util.ArrayList<>();
 
         for (DailySubmissionContentDTO item : request.getContents()) {
@@ -1325,8 +1032,6 @@ public class DailyServiceImpl implements DailyService {
 
             contents.add(content);
         }
-
-        // 6. Save everything atomically.
         List<DailyContent> savedContents =
                 dailyContentRepository.saveAllAndFlush(contents);
 
@@ -1334,8 +1039,6 @@ public class DailyServiceImpl implements DailyService {
         participant.setSoumise_a(LocalDateTime.now());
 
         participantSessionRepository.saveAndFlush(participant);
-
-        // 7. Broadcast contributions.
         for (DailyContent content : savedContents) {
 
             DailyWebSocketEventDTO contentEvent =
@@ -1352,8 +1055,6 @@ public class DailyServiceImpl implements DailyService {
                     contentEvent
             );
         }
-
-        // 8. Broadcast submission completion.
         DailyWebSocketEventDTO submissionEvent =
                 DailyWebSocketEventDTO.builder()
                         .event(DailyEventType.SUBMISSION_COMPLETED)
@@ -1374,5 +1075,5 @@ public class DailyServiceImpl implements DailyService {
         return getDaily(sessionId);
     }
 
-
 }
+

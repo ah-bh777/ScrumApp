@@ -6,7 +6,7 @@ import com.ISICOD.ScrumApp.DTOs.Invitation.CreateInvitationRequest;
 import com.ISICOD.ScrumApp.DTOs.Invitation.CreateInvitationResponse;
 import com.ISICOD.ScrumApp.DTOs.Invitation.PendingInvitationResponse;
 
-import java.util.List;
+import java.util.List;import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
 
 public interface InvitationService {
 
@@ -17,19 +17,10 @@ public interface InvitationService {
     );
 
     // User retrieves pending invitations
-    List<PendingInvitationResponse> getPendingInvitations(
-            Integer utilisateurId
-    );
-
+    List<PendingInvitationResponse> getPendingInvitations();
     // User accepts an invitation
-    void accepterInvitation(
-            Integer invitationId,
-            AcceptInvitationRequest request
-    );
+    void accepterInvitation(Integer invitationId);
 
     // User declines an invitation
-    void refuserInvitation(
-            Integer invitationId,
-            AcceptInvitationRequest request
-    );
+    void refuserInvitation(Integer invitationId);
 }

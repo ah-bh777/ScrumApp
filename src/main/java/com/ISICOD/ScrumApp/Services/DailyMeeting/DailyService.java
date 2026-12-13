@@ -1,7 +1,6 @@
 package com.ISICOD.ScrumApp.Services.DailyMeeting;
 
 import com.ISICOD.ScrumApp.DTOs.DailyMeeting.*;
-
 import java.util.List;
 
 public interface DailyService {
@@ -10,55 +9,23 @@ public interface DailyService {
 
     DailyDTO getActiveDaily(Integer espaceId);
 
-    DailyDTO leaveDaily(
-            Integer sessionId,
-            Integer participantId
-    );
-
     List<DailyStoryOptionDTO> getDailyStories(Integer sprintId);
 
-    DailyDTO createDaily(
-            Integer espaceId,
-            Integer sprintId,
-            Integer utilisateurId,
-            DailySessionRequestDTO request
-    );
+    DailyDTO createDaily(Integer espaceId, Integer sprintId, DailySessionRequestDTO request);
 
-    DailyDTO joinDaily(
-            Integer sessionId,
-            ParticipantJoinRequestDTO request
-    );
+    DailyDTO joinDaily(Integer sessionId, ParticipantJoinRequestDTO request);
 
-    DailyDTO addContent(
-            Integer sessionId,
-            DailyContentRequestDTO request
-    );
+    DailyDTO leaveDaily(Integer sessionId, Integer participantId);
 
-    DailyDTO updateContent(
-            Integer sessionId,
-            Integer dailyContentId,
-            DailyContentUpdateDTO request
-    );
+    DailyDTO addContent(Integer sessionId, DailyContentRequestDTO request);
 
-    void deleteContent(
-            Integer sessionId,
-            Integer dailyContentId,
-            Integer utilisateurId
-    );
+    DailyDTO updateContent(Integer sessionId, Integer dailyContentId, DailyContentUpdateDTO request);
 
-    DailyDTO updateSessionStatus(
-            Integer sessionId,
-            Integer utilisateurId,
-            SessionStatusUpdateDTO request
-    );
+    void deleteContent(Integer sessionId, Integer dailyContentId);
 
-    DailyDTO submitDaily(
-            Integer sessionId,
-            DailySubmissionRequestDTO request
-    );
+    DailyDTO resetMySubmission(Integer sessionId);
 
-    DailyDTO resetMySubmission(
-            Integer sessionId,
-            Integer utilisateurId
-    );
+    DailyDTO updateSessionStatus(Integer sessionId, SessionStatusUpdateDTO request);
+
+    DailyDTO submitDaily(Integer sessionId, DailySubmissionRequestDTO request);
 }

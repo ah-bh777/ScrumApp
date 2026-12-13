@@ -6,10 +6,16 @@ import com.ISICOD.ScrumApp.Repositories.ProductBacklogRepository;
 import com.ISICOD.ScrumApp.Services.Builders.EspaceBacklogBuilder;
 import com.ISICOD.ScrumApp.Services.ProductBacklogService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.Optional;import com.ISICOD.ScrumApp.Entities.Utilisateur;
+import com.ISICOD.ScrumApp.Exceptions.ForbiddenException;
+import com.ISICOD.ScrumApp.Repositories.AppartenanceRepository;
+import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
 
 @Service
 @RequiredArgsConstructor
@@ -17,8 +23,9 @@ public class ProductBacklogServiceImpl
         implements ProductBacklogService {
 
     private final ProductBacklogRepository productBacklogRepository;
-
     private final EspaceBacklogBuilder espaceBacklogBuilder;
+    private final AuthenticatedUserService authenticatedUserService;
+    private final AppartenanceRepository appartenanceRepository;
 
 
     // ============================================================
@@ -39,13 +46,32 @@ public class ProductBacklogServiceImpl
     // ============================================================
 
     @Override
-    public Optional<ProductBacklog> getProductBacklogById(
-            Integer id
-    ) {
+    @Transactional(readOnly = true)
+    public Optional<ProductBacklog> getProductBacklogById(Integer id) {
 
-        return productBacklogRepository.findById(id);
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+
+        Optional<ProductBacklog> resultat = productBacklogRepository.findById(id);
+
+        if (resultat.isEmpty()) {
+            return Optional.empty();
+        }
+
+        ProductBacklog productBacklog = resultat.get();
+
+        Integer espaceId = productBacklog.getEspace().getId();
+
+        appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(
+                        utilisateur.getId(),
+                        espaceId
+                )
+                .orElseThrow(() -> new ForbiddenException(
+                        "Vous n'êtes pas autorisé à consulter le Product Backlog de cet espace."
+                ));
+
+        return Optional.of(productBacklog);
     }
-
 
     // ============================================================
     // GET ALL
@@ -122,27 +148,26 @@ public class ProductBacklogServiceImpl
     // ============================================================
 
     @Override
-    public EspaceBacklogDTO getEspaceBacklog(
-            Integer espaceId
-    ) {
+    @Transactional(readOnly = true)
+    public EspaceBacklogDTO getEspaceBacklog(Integer espaceId) {
 
-        ProductBacklog productBacklog =
-                productBacklogRepository
-                        .findByEspaceId(espaceId)
-                        .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Product Backlog introuvable pour l'espace : "
-                                                + espaceId
-                                )
-                        );
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
 
-        if (productBacklog.getEspace() == null) {
+        ProductBacklog productBacklog = productBacklogRepository
+                .findByEspaceId(espaceId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Product Backlog introuvable pour l'espace : " + espaceId
+                ));
 
-            throw new RuntimeException(
-                    "L'espace du Product Backlog est introuvable : "
-                            + espaceId
-            );
-        }
+        appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(
+                        utilisateur.getId(),
+                        espaceId
+                )
+                .orElseThrow(() -> new ForbiddenException(
+                        "Vous n'êtes pas membre de cet espace Scrum."
+                ));
 
         return espaceBacklogBuilder.build(
                 productBacklog.getEspace(),

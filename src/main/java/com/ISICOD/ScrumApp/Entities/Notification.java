@@ -39,10 +39,18 @@ public class Notification {
     @JoinColumn(name = "invitation_id")
     private Invitation invitation;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "sprint_id")
+    private Sprint sprint;
+
     @PrePersist
     public void prePersist() {
         if (envoyeA == null) {
             envoyeA = LocalDateTime.now();
         }
     }
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "session_id")
+    private Session session;
 }

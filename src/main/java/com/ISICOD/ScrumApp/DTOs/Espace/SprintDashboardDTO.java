@@ -1,3 +1,4 @@
+
 package com.ISICOD.ScrumApp.DTOs.Espace;
 
 import com.ISICOD.ScrumApp.Enums.StatutSprint;
@@ -16,33 +17,14 @@ import java.util.List;
 public class SprintDashboardDTO {
 
     private Integer sprintId;
-
     private String titre;
-
     private String objectif;
-
     private LocalDateTime commenceDe;
-
     private LocalDateTime termineA;
-
     private StatutSprint statut;
-
-    private Integer completedStories;
-
     private Integer totalStories;
-
-    private Integer completedStoryPoints;
-
     private Integer totalStoryPoints;
-
-    private Integer progress;
-
     private Integer capacite;
-
+    private Integer capaciteRestante;
     private List<StoryPreviewDTO> previewStories;
-
-
-    //    private List<SprintUserStoryDTO> userStories;
-//
-//    private List<SessionResumeDTO> sessions;
 }

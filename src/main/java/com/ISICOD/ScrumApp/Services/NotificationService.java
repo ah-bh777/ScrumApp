@@ -1,23 +1,23 @@
-package com.ISICOD.ScrumApp.Services;
+    package com.ISICOD.ScrumApp.Services;
 
-import com.ISICOD.ScrumApp.Entities.Notification;
+    import com.ISICOD.ScrumApp.Entities.Notification;
 
-import java.util.List;
-import java.util.Optional;
+    import java.util.List;
+    import java.util.Optional;
 
-public interface NotificationService {
+    public interface NotificationService {
 
-    Notification createNotification(Notification notification);
+        Notification createNotification(Notification notification);
 
-    Optional<Notification> getNotificationById(Integer id);
+        Optional<Notification> getNotificationById(Integer id);
 
-    List<Notification> getAllNotifications();
+        List<Notification> getAllNotifications();
 
-    Notification updateNotification(Integer id, Notification notification);
+        Notification updateNotification(Integer id, Notification notification);
 
-    void deleteNotification(Integer id);
+        void deleteNotification(Integer id);
 
-    Notification markAsRead(Integer notificationId, Integer utilisateurId);
+        Notification markAsRead(Integer notificationId);
 
-    int markAllAsRead(Integer utilisateurId);
-}
+        int markAllAsRead();
+    }

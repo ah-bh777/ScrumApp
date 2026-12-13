@@ -2,15 +2,22 @@
 package com.ISICOD.ScrumApp.Services.Impl;
 
 import com.ISICOD.ScrumApp.Entities.Appartenance;
+import com.ISICOD.ScrumApp.Entities.Sprint;
 import com.ISICOD.ScrumApp.Enums.RoleEspace;
+import com.ISICOD.ScrumApp.Enums.StatutSprint;
 import com.ISICOD.ScrumApp.Repositories.AppartenanceRepository;
+import com.ISICOD.ScrumApp.Repositories.EspaceRepository;
+import com.ISICOD.ScrumApp.Repositories.SprintRepository;
 import com.ISICOD.ScrumApp.Services.AppartenanceService;
 
+import com.ISICOD.ScrumApp.Services.SprintCapacityService;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -75,4 +82,6 @@ public class AppartenanceServiceImpl implements AppartenanceService {
                 RoleEspace.SCRUM_MASTER
         );
     }
+
+
 }

@@ -28,4 +28,10 @@ public interface SprintUserStoryRepository
     Optional<SprintUserStory> findByIdForReservation(
             @Param("storyId") Integer storyId
     );
+
+    boolean existsBySprintIdAndUserStoryId(
+            Integer sprintId,
+            Integer userStoryId
+    );
+
 }

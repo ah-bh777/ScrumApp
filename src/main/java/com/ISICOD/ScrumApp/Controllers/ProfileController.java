@@ -1,3 +1,4 @@
+
 package com.ISICOD.ScrumApp.Controllers;
 
 import com.ISICOD.ScrumApp.DTOs.Profile.ProfileDTO;
@@ -7,20 +8,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/utilisateurs")
+@RequestMapping("/api/utilisateurs/me")
 @RequiredArgsConstructor
 public class ProfileController {
 
     private final ProfileService profileService;
 
-    @GetMapping("/{userId}/profile")
-    public ResponseEntity<ProfileDTO> getProfile(
-            @PathVariable Integer userId
-    ) {
-
-        ProfileDTO profile =
-                profileService.getProfile(userId);
-
-        return ResponseEntity.ok(profile);
+    @GetMapping("/activity")
+    public ResponseEntity<ProfileDTO> getMyActivity() {
+        return ResponseEntity.ok(profileService.getMyActivity());
     }
 }

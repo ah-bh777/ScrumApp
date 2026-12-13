@@ -1,0 +1,478 @@
+
+:root {
+    --rose-900: #881337;
+    --rose-800: #9f1239;
+    --stone-900: #1c1917;
+    --stone-500: #78716c;
+    --stone-400: #a8a29e;
+    --stone-200: #e7e5e4;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    min-height: 100%;
+    margin: 0;
+}
+
+body.scrum-auth-page {
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: var(--stone-900);
+    background: #fafaf9 !important;
+    animation: pageFade 0.45s ease;
+}
+
+.login-shell {
+    position: relative;
+    display: flex;
+    min-height: 100vh;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 40px 16px;
+    background:
+        radial-gradient(circle at top left, rgba(190, 18, 60, 0.08), transparent 34%),
+        radial-gradient(circle at bottom right, rgba(120, 53, 15, 0.08), transparent 30%),
+        linear-gradient(180deg, #fafaf9 0%, #f5f5f4 100%);
+}
+
+.scrum-glow,
+.scrum-circle {
+    position: absolute;
+    pointer-events: none;
+    border-radius: 50%;
+}
+
+.scrum-glow {
+    filter: blur(64px);
+    animation: ambientPulse 5s ease-in-out infinite alternate;
+}
+
+.scrum-glow-one {
+    top: -160px;
+    left: -160px;
+    width: 384px;
+    height: 384px;
+    background: rgba(136, 19, 55, 0.1);
+}
+
+.scrum-glow-two {
+    top: 80px;
+    right: -208px;
+    width: 512px;
+    height: 512px;
+    background: rgba(159, 18, 57, 0.1);
+    animation-delay: 0.8s;
+}
+
+.scrum-glow-three {
+    bottom: -120px;
+    left: 50%;
+    width: 416px;
+    height: 416px;
+    transform: translateX(-50%);
+    background: rgba(190, 18, 60, 0.1);
+}
+
+.scrum-circle {
+    border: 1px solid rgba(136, 19, 55, 0.1);
+}
+
+.scrum-circle-one {
+    top: 96px;
+    right: 48px;
+    width: 224px;
+    height: 224px;
+}
+
+.scrum-circle-two {
+    bottom: 64px;
+    left: 64px;
+    width: 288px;
+    height: 288px;
+}
+
+.login-card {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 440px;
+    padding: 32px;
+    background: #ffffff;
+    border: 1px solid var(--stone-200);
+    border-radius: 28px;
+    box-shadow: 0 24px 60px rgba(28, 25, 23, 0.14);
+    animation: cardEntrance 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition: box-shadow 0.22s ease;
+}
+
+.login-card:hover {
+    box-shadow: 0 28px 65px rgba(28, 25, 23, 0.16);
+}
+
+.scrum-brand-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 80px;
+    height: 80px;
+    margin: 0 auto 32px;
+    border-radius: 24px;
+    background: var(--rose-900);
+    box-shadow: 0 12px 24px rgba(136, 19, 55, 0.22);
+}
+
+.scrum-brand-icon img {
+    width: 40px;
+    height: 40px;
+}
+
+.scrum-card-heading {
+    margin-bottom: 32px;
+    text-align: center;
+}
+
+#kc-page-title {
+    margin: 0 0 8px;
+    padding: 0;
+    color: var(--stone-900);
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.8px;
+    text-align: center;
+}
+
+.scrum-subtitle {
+    margin: 0;
+    color: var(--stone-500);
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.6;
+    text-align: center;
+}
+
+#kc-content,
+#kc-content-wrapper,
+#kc-form,
+#kc-form-wrapper,
+#kc-register-form {
+    width: 100%;
+}
+
+#kc-form .form-group,
+#kc-register-form .form-group {
+    margin-bottom: 20px;
+}
+
+#kc-form label,
+#kc-register-form label {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--stone-900);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+#kc-form input[type="text"],
+#kc-form input[type="email"],
+#kc-form input[type="password"],
+#kc-register-form input[type="text"],
+#kc-register-form input[type="email"],
+#kc-register-form input[type="password"] {
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 16px;
+    background: #ffffff;
+    border: 1px solid var(--stone-400);
+    border-radius: 10px;
+    color: var(--stone-900);
+    font-size: 16px;
+    box-shadow: none;
+    transition:
+        transform 0.18s ease,
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+#kc-form input:hover,
+#kc-register-form input:hover {
+    border-color: var(--rose-900);
+}
+
+#kc-form input:focus,
+#kc-register-form input:focus {
+    border-color: var(--rose-900);
+    outline: 2px solid rgba(136, 19, 55, 0.12);
+    outline-offset: 0;
+}
+
+#kc-form-buttons {
+    margin-top: 28px;
+}
+
+#kc-login,
+#kc-form-buttons input[type="submit"],
+#kc-form-buttons button[type="submit"] {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 18px;
+    border: none;
+    border-radius: 12px;
+    background: var(--rose-900);
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    transition:
+        transform 0.18s ease,
+        background-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+#kc-login:hover,
+#kc-form-buttons input[type="submit"]:hover,
+#kc-form-buttons button[type="submit"]:hover {
+    background: var(--rose-800);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(136, 19, 55, 0.18);
+}
+
+#kc-login:active,
+#kc-form-buttons input[type="submit"]:active,
+#kc-form-buttons button[type="submit"]:active {
+    transform: scale(0.985);
+}
+
+#kc-registration,
+#kc-info {
+    margin-top: 28px;
+    text-align: center;
+}
+
+#kc-info-wrapper {
+    padding: 0;
+    background: transparent;
+    color: var(--stone-500);
+    font-size: 14px;
+}
+
+#kc-registration a,
+#kc-info a,
+#kc-form a,
+#kc-register-form a {
+    color: var(--rose-900);
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 0.2s ease, opacity 0.2s ease;
+}
+
+#kc-registration a:hover,
+#kc-info a:hover,
+#kc-form a:hover,
+#kc-register-form a:hover {
+    color: var(--rose-800);
+    opacity: 0.8;
+}
+
+.scrum-alert {
+    margin-bottom: 20px;
+}
+
+.scrum-required-fields {
+    margin-bottom: 16px;
+    color: var(--stone-500);
+    font-size: 13px;
+}
+
+.scrum-language-selector {
+    margin-bottom: 20px;
+    text-align: center;
+}
+
+.scrum-language-selector select {
+    max-width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--stone-200);
+    border-radius: 8px;
+    background: white;
+}
+
+.scrum-card-heading,
+.scrum-form-container,
+.scrum-auth-footer {
+    animation: fadeUp 0.45s ease both;
+}
+
+.scrum-card-heading {
+    animation-delay: 0.08s;
+}
+
+.scrum-form-container {
+    animation-delay: 0.24s;
+}
+
+.scrum-auth-footer {
+    animation-delay: 0.4s;
+}
+
+@keyframes pageFade {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes cardEntrance {
+    from {
+        opacity: 0;
+        transform: translateY(24px) scale(0.985);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes fadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes ambientPulse {
+    from {
+        opacity: 0.55;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@media (max-width: 640px) {
+    .login-shell {
+        padding: 20px 16px;
+    }
+
+    .login-card {
+        padding: 28px 24px;
+        border-radius: 24px;
+    }
+
+    #kc-page-title {
+        font-size: 26px;
+    }
+
+    .scrum-circle {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.scrum-auth-page,
+    .login-card,
+    .scrum-glow,
+    .scrum-card-heading,
+    .scrum-form-container,
+    .scrum-auth-footer {
+        animation: none;
+    }
+}
+
+.scrum-auth-page .pf-v5-c-form-control,
+.scrum-auth-page .pf-c-form-control {
+    width: 100%;
+    min-height: 56px;
+    border: 1px solid #a8a29e;
+    border-radius: 12px;
+    background: #ffffff;
+    box-shadow: none;
+    overflow: hidden;
+}
+
+.scrum-auth-page .pf-v5-c-form-control::before,
+.scrum-auth-page .pf-v5-c-form-control::after,
+.scrum-auth-page .pf-c-form-control::before,
+.scrum-auth-page .pf-c-form-control::after {
+    display: none;
+}
+
+.scrum-auth-page .pf-v5-c-form-control input,
+.scrum-auth-page .pf-c-form-control input {
+    min-height: 54px;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+.scrum-auth-page .pf-v5-c-input-group,
+.scrum-auth-page .pf-c-input-group {
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    min-height: 56px;
+    border: 1px solid #a8a29e;
+    border-radius: 12px;
+    background: #ffffff;
+    overflow: hidden;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.scrum-auth-page .pf-v5-c-input-group:focus-within,
+.scrum-auth-page .pf-c-input-group:focus-within {
+    border-color: #881337;
+    box-shadow: 0 0 0 3px rgba(136, 19, 55, 0.1);
+}
+
+.scrum-auth-page .pf-v5-c-input-group .pf-v5-c-form-control,
+.scrum-auth-page .pf-c-input-group .pf-c-form-control {
+    flex: 1;
+    min-width: 0;
+    border: none !important;
+    border-radius: 0 !important;
+}
+
+.scrum-auth-page .pf-v5-c-input-group button,
+.scrum-auth-page .pf-c-input-group button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    border: none;
+    background: transparent;
+    color: #57534e;
+    cursor: pointer;
+}
+
+.scrum-auth-page .pf-v5-c-input-group button:hover,
+.scrum-auth-page .pf-c-input-group button:hover {
+    color: #881337;
+    background: #fff1f2;
+}
+
+.scrum-auth-page input:focus-visible {
+    outline: none;
+}
+.scrum-brand-icon svg,
+.scrum-brand-icon svg path {
+    fill: #ffffff !important;
+    color: #ffffff !important;
+}

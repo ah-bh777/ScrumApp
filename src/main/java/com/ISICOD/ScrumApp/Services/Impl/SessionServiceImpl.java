@@ -16,6 +16,10 @@ import com.ISICOD.ScrumApp.Services.Builders.SessionDetailsBuilder;
 import com.ISICOD.ScrumApp.Services.SessionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import com.ISICOD.ScrumApp.Entities.Utilisateur;
+import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 
 import java.util.List;
@@ -32,6 +36,9 @@ public class SessionServiceImpl implements SessionService {
     private final DailyBuilder dailyBuilder;
 
     private final RetroBuilder retroBuilder;
+
+    private final AuthenticatedUserService authenticatedUserService;
+    private final AppartenanceRepository appartenanceRepository;
 
     @Override
     public Session createSession(Session session) {
@@ -115,9 +122,31 @@ public class SessionServiceImpl implements SessionService {
     public RetroSessionDTO getRetroSession(Integer sessionId) {
 
         Session session = sessionRepository.findById(sessionId)
-                .orElseThrow(() ->
-                        new RuntimeException(
-                                "Session introuvable avec id : " + sessionId));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Session introuvable avec id : " + sessionId
+                ));
+
+        if (session.getEspace() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cette session n'est associée à aucun espace Scrum"
+            );
+        }
+
+        Integer espaceId = session.getEspace().getId();
+
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+
+        appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(
+                        utilisateur.getId(),
+                        espaceId
+                )
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Vous n'êtes pas autorisé à consulter cette rétrospective"
+                ));
 
         return retroBuilder.build(session);
     }

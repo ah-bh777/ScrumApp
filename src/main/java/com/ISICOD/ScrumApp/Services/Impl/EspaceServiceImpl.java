@@ -12,6 +12,7 @@ import com.ISICOD.ScrumApp.Repositories.EspaceRepository;
 import com.ISICOD.ScrumApp.Services.Builders.EspaceMemberBuilder;
 import com.ISICOD.ScrumApp.Services.Builders.EspaceMemberListBuilder;
 import com.ISICOD.ScrumApp.Services.EspaceService;
+import com.ISICOD.ScrumApp.Services.SprintCapacityService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import com.ISICOD.ScrumApp.Exceptions.ResourceNotFoundException;
 import com.ISICOD.ScrumApp.Exceptions.BadRequestException;
-import com.ISICOD.ScrumApp.Services.AppartenanceService;
+import com.ISICOD.ScrumApp.Services.AppartenanceService;import com.ISICOD.ScrumApp.Entities.ProductBacklog;
+import com.ISICOD.ScrumApp.Repositories.ProductBacklogRepository;import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
 
 @Service
 @RequiredArgsConstructor
@@ -42,16 +44,50 @@ public class EspaceServiceImpl implements EspaceService {
     private final UtilisateurRepository utilisateurRepository;
     private final EntityManager entityManager;
     private final AppartenanceService appartenanceService;
+    private final ProductBacklogRepository productBacklogRepository;
+    private final AuthenticatedUserService authenticatedUserService;
+    private final SprintCapacityService sprintCapacityService;
 
 
     @Override
+    @Transactional
     public Espace createEspace(Espace espace) {
-        return espaceRepository.save(espace);
+
+
+
+        Espace savedEspace = espaceRepository.save(espace);
+
+        ProductBacklog productBacklog = ProductBacklog.builder()
+                .espace(savedEspace)
+                .creeA(LocalDateTime.now())
+                .build();
+
+        productBacklogRepository.save(productBacklog);
+
+        return savedEspace;
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<Espace> getEspaceById(Integer id) {
-        return espaceRepository.findById(id);
+
+        Optional<Espace> espace = espaceRepository.findById(id);
+
+        if (espace.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Integer utilisateurId = authenticatedUserService
+                .getCurrentUser()
+                .getId();
+
+        appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(utilisateurId, id)
+                .orElseThrow(() -> new ForbiddenException(
+                        "Vous n'êtes pas autorisé à consulter cet espace."
+                ));
+
+        return espace;
     }
 
     @Override
@@ -60,12 +96,29 @@ public class EspaceServiceImpl implements EspaceService {
     }
 
     @Override
+    @Transactional
     public Espace updateEspace(Integer id, Espace espace) {
 
         Espace existingEspace = espaceRepository.findById(id)
-                .orElseThrow(() ->
-                        new RuntimeException("Espace introuvable avec l'id : " + id));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Espace introuvable : " + id
+                ));
 
+        Integer utilisateurId = authenticatedUserService
+                .getCurrentUser()
+                .getId();
+
+        Appartenance appartenance = appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(utilisateurId, id)
+                .orElseThrow(() -> new ForbiddenException(
+                        "Vous n'appartenez pas à cet espace."
+                ));
+
+        if (appartenance.getRoleAttribue() != RoleEspace.SCRUM_MASTER) {
+            throw new ForbiddenException(
+                    "Seul le Scrum Master peut modifier cet espace."
+            );
+        }
 
         if (espace.getNom() != null) {
             existingEspace.setNom(espace.getNom());
@@ -87,48 +140,62 @@ public class EspaceServiceImpl implements EspaceService {
     }
 
     @Override
+    @Transactional
     public void deleteEspace(Integer id) {
 
         Espace espace = espaceRepository.findById(id)
-                .orElseThrow(() ->
-                        new RuntimeException("Espace introuvable avec l'id : " + id));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Espace introuvable : " + id
+                ));
+
+        Integer utilisateurId = authenticatedUserService
+                .getCurrentUser()
+                .getId();
+
+        Appartenance appartenance = appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(utilisateurId, id)
+                .orElseThrow(() -> new ForbiddenException(
+                        "Vous n'appartenez pas à cet espace."
+                ));
+
+        if (appartenance.getRoleAttribue() != RoleEspace.SCRUM_MASTER) {
+            throw new ForbiddenException(
+                    "Seul le Scrum Master peut supprimer cet espace."
+            );
+        }
 
         espaceRepository.delete(espace);
     }
 
+
     @Override
+    @Transactional(readOnly = true)
     public EspaceDashboardDTO getDashboard(Integer espaceId) {
 
         Espace espace = espaceRepository.findById(espaceId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Espace introuvable avec id : " + espaceId));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Espace introuvable avec id : " + espaceId
+                ));
 
-        // ===========================
-        // Membres
-        // ===========================
+        Integer utilisateurId = authenticatedUserService
+                .getCurrentUser()
+                .getId();
 
-        List<EspaceMemberDTO> membres =
+        appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(utilisateurId, espaceId)
+                .orElseThrow(() -> new ForbiddenException(
+                        "Vous n'êtes pas autorisé à consulter le dashboard de cet espace."
+                ));
 
-                espace.getAppartenances()
-                        .stream()
-                        .map(app -> EspaceMemberDTO.builder()
-
-                                .utilisateurId(app.getUtilisateur().getId())
-
-                                .nom(app.getUtilisateur().getNom())
-
-                                .prenom(app.getUtilisateur().getPrenom())
-
-                                .role(app.getRoleAttribue())
-
-                                .build())
-
-                        .toList();
-
-        // ===========================
-        // Product Backlog
-        // ===========================
+        List<EspaceMemberDTO> membres = espace.getAppartenances()
+                .stream()
+                .map(app -> EspaceMemberDTO.builder()
+                        .utilisateurId(app.getUtilisateur().getId())
+                        .nom(app.getUtilisateur().getNom())
+                        .prenom(app.getUtilisateur().getPrenom())
+                        .role(app.getRoleAttribue())
+                        .build())
+                .toList();
 
         List<UserStoryResumeDTO> backlog =
                 espace.getProductBacklog() == null
@@ -144,329 +211,104 @@ public class EspaceServiceImpl implements EspaceService {
                                 .storyPoints(story.getStoryPoints())
                                 .build())
                         .toList();
-        // ===========================
-        // Sprints
-        // ===========================
 
-        List<SprintDashboardDTO> sprints =
-
-                espace.getSprints()
-
-                        .stream()
-
-                        .map(sprint -> {
-
-                            // ==================================================
-                            // OLD IMPLEMENTATION (kept for future reference)
-                            // ==================================================
-
-                        /*
-                        List<SprintUserStoryDTO> sprintStories =
-
-                                sprint.getSprintUserStories()
-                                        .stream()
-                                        .map(sus -> SprintUserStoryDTO.builder()
-
-                                                .sprintUserStoryId(
-                                                        sus.getId()
-                                                )
-
-                                                .estimationFinale(
-                                                        sus.getEstimationFinale()
-                                                )
-
-                                                .statut(
-                                                        sus.getStatut()
-                                                )
-
-                                                .titre(
-                                                        sus.getUserStory().getTitre()
-                                                )
-
-                                                .storyPoints(
-                                                        sus.getUserStory().getStoryPoints()
-                                                )
-
-                                                .build())
-
-                                        .toList();
-                        */
-
-                        /*
-                        List<SessionResumeDTO> sessions =
-
-                                sprint.getSessions()
-                                        .stream()
-                                        .map(session -> {
-
-                                            List<ParticipantResumeDTO> participants =
-
-                                                    session.getParticipants()
-                                                            .stream()
-                                                            .map(participant ->
-
-                                                                    ParticipantResumeDTO.builder()
-
-                                                                            .participantId(
-                                                                                    participant.getId()
-                                                                            )
-
-                                                                            .pseudo(
-                                                                                    participant.getPseudo()
-                                                                            )
-
-                                                                            .prenom(
-                                                                                    participant.getUtilisateur()
-                                                                                            .getPrenom()
-                                                                            )
-
-                                                                            .nom(
-                                                                                    participant.getUtilisateur()
-                                                                                            .getNom()
-                                                                            )
-
-                                                                            .role(
-                                                                                    participant.getRoleSession()
-                                                                            )
-
-                                                                            .build()
-
-                                                            )
-
-                                                            .toList();
-
-                                            return SessionResumeDTO.builder()
-
-                                                    .sessionId(
-                                                            session.getId()
-                                                    )
-
-                                                    .type(
-                                                            session.getTypeSession()
-                                                                    .getCode()
-                                                    )
-
-                                                    .statut(
-                                                            session.getStatus()
-                                                    )
-
-                                                    .participants(
-                                                            participants
-                                                    )
-
-                                                    .build();
-
-                                        })
-
-                                        .toList();
-                        */
-
-                            // ==================================================
-                            // Preview Stories
-                            // ==================================================
-
-                            List<StoryPreviewDTO> previewStories =
-
-                                    sprint.getSprintUserStories()
-
-                                            .stream()
-
-                                            .limit(3)
-
-                                            .map(sus ->
-
-                                                    StoryPreviewDTO.builder()
-
-                                                            .sprintUserStoryId(
-                                                                    sus.getId()
-                                                            )
-
-                                                            .titre(
-                                                                    sus.getUserStory()
-                                                                            .getTitre()
-                                                            )
-
-                                                            .storyPoints(
-                                                                    sus.getUserStory()
-                                                                            .getStoryPoints()
-                                                            )
-
-                                                            .planningStatus(
-                                                                    sus.getStatut()
-                                                            )
-
-                                                            .executionStatus(
-                                                                    sus.getEtatExecution()
-                                                            )
-
-                                                            .build()
-
-                                            )
-
-                                            .toList();
-
-                            // ==================================================
-                            // Statistics
-                            // ==================================================
-
-                            int totalStories =
-                                    sprint.getSprintUserStories().size();
-
-                            int completedStories =
-
-                                    (int) sprint.getSprintUserStories()
-
-                                            .stream()
-
-                                            .filter(story ->
-                                                    story.getEtatExecution()
-                                                            == EtatExecutionSprint.TERMINEE)
-
-                                            .count();
-
-                            int totalStoryPoints =
-
-                                    sprint.getSprintUserStories()
-
-                                            .stream()
-
-                                            .mapToInt(story ->
-                                                    story.getUserStory()
-                                                            .getStoryPoints())
-
-                                            .sum();
-
-                            int completedStoryPoints =
-
-                                    sprint.getSprintUserStories()
-
-                                            .stream()
-
-                                            .filter(story ->
-                                                    story.getEtatExecution()
-                                                            == EtatExecutionSprint.TERMINEE)
-
-                                            .mapToInt(story ->
-                                                    story.getUserStory()
-                                                            .getStoryPoints())
-
-                                            .sum();
-
-                            int progress =
-                                    totalStories == 0
+        List<SprintDashboardDTO> sprints = espace.getSprints() == null
+                ? List.of()
+                : espace.getSprints()
+                .stream()
+                .map(sprint -> {
+
+                    List<com.ISICOD.ScrumApp.Entities.SprintUserStory> associations =
+                            sprint.getSprintUserStories() == null
+                                    ? List.of()
+                                    : sprint.getSprintUserStories();
+
+                    List<StoryPreviewDTO> previewStories = associations
+                            .stream()
+                            .map(sus -> StoryPreviewDTO.builder()
+                                    .sprintUserStoryId(sus.getId())
+                                    .titre(sus.getUserStory().getTitre())
+                                    .storyPoints(sus.getUserStory().getStoryPoints())
+                                    .planningStatus(sus.getStatut())
+                                    .executionStatus(sus.getEtatExecution())
+                                    .estimationFinale(sus.getEstimationFinale())
+                                    .build())
+                            .toList();
+
+                    List<com.ISICOD.ScrumApp.Entities.SprintUserStory> activeStories =
+                            associations.stream()
+                                    .filter(story ->
+                                            story.getStatut()
+                                                    != StatutSprintBacklogItem.RETIREE
+                                    )
+                                    .toList();
+
+                    int totalStories = activeStories.size();
+
+                    int totalStoryPoints = activeStories
+                            .stream()
+                            .mapToInt(story ->
+                                    story.getEstimationFinale() == null
                                             ? 0
-                                            : (completedStories * 100) / totalStories;
+                                            : story.getEstimationFinale()
+                            )
+                            .sum();
 
-                            // ==================================================
-                            // Sprint Card
-                            // ==================================================
+                    Integer capaciteMax = sprint.getCapaciteMax();
 
-                            return SprintDashboardDTO.builder()
+                    Integer capaciteRestante = capaciteMax == null
+                            ? null
+                            : capaciteMax - totalStoryPoints;
 
-                                    .sprintId(
-                                            sprint.getId()
-                                    )
-
-                                    .titre(
-                                            sprint.getTitre()
-                                    )
-
-                                    .objectif(
-                                            sprint.getObjectif()
-                                    )
-
-                                    .commenceDe(
-                                            sprint.getCommFinanceDeDate()
-                                    )
-
-                                    .termineA(
-                                            sprint.getTermineA()
-                                    )
-
-                                    .statut(
-                                            sprint.getStatut()
-                                    )
-
-                                    .completedStories(
-                                            completedStories
-                                    )
-
-                                    .totalStories(
-                                            totalStories
-                                    )
-
-                                    .completedStoryPoints(
-                                            completedStoryPoints
-                                    )
-
-                                    .totalStoryPoints(
-                                            totalStoryPoints
-                                    )
-
-                                    .progress(
-                                            progress
-                                    )
-
-                                    .capacite(
-                                            sprint.getCapaciteMax()
-                                    )
-
-                                    .previewStories(
-                                            previewStories
-                                    )
-
-                                    .build();
-
-                        })
-
-                        .toList();
-
-        // ===========================
-        // Final DTO
-        // ===========================
+                    return SprintDashboardDTO.builder()
+                            .sprintId(sprint.getId())
+                            .titre(sprint.getTitre())
+                            .objectif(sprint.getObjectif())
+                            .commenceDe(sprint.getCommFinanceDeDate())
+                            .termineA(sprint.getTermineA())
+                            .statut(sprint.getStatut())
+                            .totalStories(totalStories)
+                            .totalStoryPoints(totalStoryPoints)
+                            .capacite(capaciteMax)
+                            .capaciteRestante(capaciteRestante)
+                            .previewStories(previewStories)
+                            .build();
+                })
+                .toList();
 
         return EspaceDashboardDTO.builder()
-
-                .espaceId(
-                        espace.getId()
-                )
-
-                .nom(
-                        espace.getNom()
-                )
-
-                .nomEquipe(
-                        espace.getNomEquipe()
-                )
-
-                .capacite(
-                        espace.getCapacite()
-                )
-
-                .estActive(
-                        espace.getEstActive()
-                )
-
-                .membres(
-                        membres
-                )
-
-                .productBacklog(
-                        backlog
-                )
-
-                .sprints(
-                        sprints
-                )
-
+                .espaceId(espace.getId())
+                .nom(espace.getNom())
+                .nomEquipe(espace.getNomEquipe())
+                .capacite(espace.getCapacite())
+                .estActive(espace.getEstActive())
+                .membres(membres)
+                .productBacklog(backlog)
+                .sprints(sprints)
                 .build();
     }
 
 
     @Override
+    @Transactional(readOnly = true)
     public List<EspaceMemberListDTO> getEspaceMembers(
             Integer espaceId
     ) {
+
+        Espace espace = espaceRepository.findById(espaceId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Espace introuvable : " + espaceId
+                ));
+
+        Integer utilisateurId = authenticatedUserService
+                .getCurrentUser()
+                .getId();
+
+        appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(utilisateurId, espace.getId())
+                .orElseThrow(() -> new ForbiddenException(
+                        "Vous n'êtes pas autorisé à consulter les membres de cet espace."
+                ));
 
         return appartenanceRepository
                 .findByEspaceId(espaceId)
@@ -475,48 +317,33 @@ public class EspaceServiceImpl implements EspaceService {
                 .toList();
     }
 
+
+
     @Override
     @Transactional
     public CreateEspaceResponse createEspaceWithScrumMaster(
             CreateEspaceRequest request
     ) {
-
-        // 1. Validate creator ID
-        if (request.utilisateurId() == null || request.utilisateurId() < 1) {
-            throw new BadRequestException(
-                    "L'identifiant de l'utilisateur est invalide."
-            );
-        }
-
-// 2. Validate workspace name
         if (request.nom() == null || request.nom().isBlank()) {
             throw new BadRequestException(
                     "Le nom de l'espace est obligatoire."
             );
         }
 
-// 3. Validate team name (optional)
         if (request.nomEquipe() != null && request.nomEquipe().isBlank()) {
             throw new BadRequestException(
                     "Le nom de l'équipe ne peut pas être vide."
             );
         }
 
-// 4. Validate capacity
         if (request.capacite() == null || request.capacite() < 1) {
             throw new BadRequestException(
                     "La capacité doit être supérieure à zéro."
             );
         }
 
-        // 1. Find the creator
-        Utilisateur createur = utilisateurRepository
-                .findById(request.utilisateurId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Utilisateur introuvable : " + request.utilisateurId()
-                ));
+        Utilisateur createur = authenticatedUserService.getCurrentUser();
 
-        // 2. Create the workspace
         Espace espace = Espace.builder()
                 .nom(request.nom().trim())
                 .nomEquipe(request.nomEquipe())
@@ -526,7 +353,13 @@ public class EspaceServiceImpl implements EspaceService {
 
         espace = espaceRepository.save(espace);
 
-        // 3. Automatically assign SCRUM_MASTER
+        ProductBacklog productBacklog = ProductBacklog.builder()
+                .espace(espace)
+                .creeA(LocalDateTime.now())
+                .build();
+
+        productBacklogRepository.save(productBacklog);
+
         Appartenance appartenance = Appartenance.builder()
                 .utilisateur(createur)
                 .espace(espace)
@@ -546,6 +379,8 @@ public class EspaceServiceImpl implements EspaceService {
                 appartenance.getRoleAttribue()
         );
     }
+
+
 
     @Override
     @Transactional(readOnly = true)
@@ -587,11 +422,15 @@ public class EspaceServiceImpl implements EspaceService {
             Integer membreId,
             ChangeMemberRoleRequest request
     ) {
+
+        Utilisateur acteur = authenticatedUserService.getCurrentUser();
+        Integer acteurId = acteur.getId();
+
         if (espaceId == null || espaceId <= 0
                 || membreId == null || membreId <= 0
                 || request == null
-                || request.acteurId() == null
-                || request.acteurId() <= 0
+                || acteurId == null
+                || acteurId <= 0
                 || request.role() == null) {
 
             throw new IllegalArgumentException(
@@ -609,14 +448,14 @@ public class EspaceServiceImpl implements EspaceService {
         }
 
     // Verify that the actor belongs to the workspace
-            if (!appartenanceService.estMembre(request.acteurId(), espaceId)) {
+            if (!appartenanceService.estMembre(acteurId, espaceId)) {
                 throw new ForbiddenException(
                         "Vous n'appartenez pas à cet espace."
                 );
             }
 
     // Only a Scrum Master can change member roles
-            if (!appartenanceService.estScrumMaster(request.acteurId(), espaceId)) {
+            if (!appartenanceService.estScrumMaster(acteurId, espaceId)) {
                 throw new ForbiddenException(
                         "Seul un Scrum Master peut modifier les rôles."
                 );
@@ -653,119 +492,83 @@ public class EspaceServiceImpl implements EspaceService {
 
     @Override
     @Transactional
-    public void supprimerMembre(
-            Integer espaceId,
-            Integer membreId,
-            RemoveMemberRequest request
-    ) {
+    public void supprimerMembre(Integer espaceId, Integer membreId) {
 
-        // 1. Validate the request
-        if (espaceId == null || espaceId <= 0
-                || membreId == null || membreId <= 0
-                || request == null
-                || request.acteurId() == null
-                || request.acteurId() <= 0) {
-
-            throw new IllegalArgumentException(
-                    "Les identifiants de l'espace, du membre et de l'acteur sont obligatoires."
-            );
-        }
-
-        // 2. Find the workspace
-        Espace espace = espaceRepository.findById(espaceId)
+        Espace espace = espaceRepository.findByIdForUpdate(espaceId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Espace introuvable : " + espaceId
                 ));
 
-        // 3. Verify that the workspace is active
-        if (!Boolean.TRUE.equals(espace.getEstActive())) {
-            throw new ConflictException(
-                    "Impossible de supprimer un membre d'un espace inactif."
-            );
-        }
+        Utilisateur acteur = authenticatedUserService.getCurrentUser();
 
-// Verify workspace membership
-        if (!appartenanceService.estMembre(request.acteurId(), espaceId)) {
+        Appartenance appartenanceActeur = appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(
+                        acteur.getId(),
+                        espaceId
+                )
+                .orElseThrow(() -> new ForbiddenException(
+                        "Vous n'appartenez pas à cet espace."
+                ));
+
+        if (appartenanceActeur.getRoleAttribue() != RoleEspace.SCRUM_MASTER) {
             throw new ForbiddenException(
-                    "Vous n'appartenez pas à cet espace."
+                    "Seul le Scrum Master peut supprimer un membre."
             );
         }
 
-// Verify Scrum Master permission
-        if (!appartenanceService.estScrumMaster(request.acteurId(), espaceId)) {
-            throw new ForbiddenException(
-                    "Seul un Scrum Master peut supprimer des membres."
-            );
-        }
-
-        // 6. Verify the target member belongs to the workspace
-        Appartenance membre = appartenanceRepository
+        Appartenance appartenanceMembre = appartenanceRepository
                 .findByUtilisateurIdAndEspaceId(
                         membreId,
                         espaceId
                 )
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Ce membre n'appartient pas à cet espace."
+                        "Membre introuvable dans cet espace."
                 ));
 
-        // 7. Prevent removing the Scrum Master
-        if (membre.getRoleAttribue() == RoleEspace.SCRUM_MASTER) {
-            throw new ConflictException(
-                    "Le Scrum Master ne peut pas être supprimé de cet espace."
+        if (appartenanceMembre.getRoleAttribue() == RoleEspace.SCRUM_MASTER) {
+            throw new ForbiddenException(
+                    "Le Scrum Master ne peut pas être supprimé directement."
             );
         }
 
-        // 8. Delete the membership, not the user account
-        appartenanceRepository.delete(membre);
+        appartenanceRepository.delete(appartenanceMembre);
+        appartenanceRepository.flush();
+
+        sprintCapacityService.recalculerCapacitesEspace(espaceId);
     }
 
 
     @Override
     @Transactional
-    public void quitterEspace(
-            Integer espaceId,
-            LeaveWorkspaceRequest request
-    ) {
+    public void quitterEspace(Integer espaceId) {
 
-        // 1. Validate request
-        if (espaceId == null || espaceId <= 0
-                || request == null
-                || request.utilisateurId() == null
-                || request.utilisateurId() <= 0) {
-
-            throw new IllegalArgumentException(
-                    "L'identifiant de l'espace et de l'utilisateur sont obligatoires."
-            );
-        }
-
-        // 2. Verify that the workspace exists
-        Espace espace = espaceRepository.findById(espaceId)
+        Espace espace = espaceRepository.findByIdForUpdate(espaceId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Espace introuvable : " + espaceId
                 ));
 
-        // 3. Verify that the user belongs to the workspace
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+
         Appartenance appartenance = appartenanceRepository
                 .findByUtilisateurIdAndEspaceId(
-                        request.utilisateurId(),
-                        espaceId
+                        utilisateur.getId(),
+                        espace.getId()
                 )
-                .orElseThrow(() -> new ResourceNotFoundException(
+                .orElseThrow(() -> new ForbiddenException(
                         "Vous n'appartenez pas à cet espace."
                 ));
 
-        // 4. Prevent the Scrum Master from leaving
         if (appartenance.getRoleAttribue() == RoleEspace.SCRUM_MASTER) {
             throw new ConflictException(
-                    "Le Scrum Master ne peut pas quitter cet espace. "
-                            + "Il doit d'abord transférer sa responsabilité."
+                    "Le Scrum Master doit transférer son rôle avant de quitter l'espace."
             );
         }
 
-        // 5. Remove the membership
         appartenanceRepository.delete(appartenance);
-    }
+        appartenanceRepository.flush();
 
+        sprintCapacityService.recalculerCapacitesEspace(espaceId);
+    }
 
     @Override
     @Transactional
@@ -774,11 +577,14 @@ public class EspaceServiceImpl implements EspaceService {
             TransferScrumMasterRequest request
     ) {
 
+        Utilisateur acteur = authenticatedUserService.getCurrentUser();
+        Integer acteurId = acteur.getId();
+
         // 1. Validate request
         if (espaceId == null || espaceId <= 0
                 || request == null
-                || request.acteurId() == null
-                || request.acteurId() <= 0
+                || acteurId == null
+                || acteurId <= 0
                 || request.nouveauScrumMasterId() == null
                 || request.nouveauScrumMasterId() <= 0) {
 
@@ -788,18 +594,17 @@ public class EspaceServiceImpl implements EspaceService {
         }
 
         // 2. Prevent self-transfer
-        if (request.acteurId().equals(request.nouveauScrumMasterId())) {
+        if (acteurId.equals(request.nouveauScrumMasterId())) {
             throw new ConflictException(
                     "Vous ne pouvez pas transférer le rôle Scrum Master à vous-même."
             );
         }
 
         // 3. Lock the workspace to serialize transfers
-        Espace espace = entityManager.find(
-                Espace.class,
-                espaceId,
-                LockModeType.PESSIMISTIC_WRITE
-        );
+        Espace espace = espaceRepository.findById(espaceId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Espace introuvable : " + espaceId
+                ));
 
         if (espace == null) {
             throw new ResourceNotFoundException(
@@ -815,16 +620,13 @@ public class EspaceServiceImpl implements EspaceService {
         }
 
         // 5. Find current Scrum Master membership
-        Appartenance acteur = appartenanceRepository
-                .findByUtilisateurIdAndEspaceId(
-                        request.acteurId(),
-                        espaceId
-                )
+        Appartenance appartenanceActeur = appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(acteurId, espaceId)
                 .orElseThrow(() -> new ForbiddenException(
                         "Vous n'appartenez pas à cet espace."
                 ));
 
-        if (acteur.getRoleAttribue() != RoleEspace.SCRUM_MASTER) {
+        if (appartenanceActeur.getRoleAttribue() != RoleEspace.SCRUM_MASTER) {
             throw new ForbiddenException(
                     "Seul le Scrum Master actuel peut transférer sa responsabilité."
             );
@@ -841,11 +643,11 @@ public class EspaceServiceImpl implements EspaceService {
                 ));
 
         // 7. Transfer responsibility
-        acteur.setRoleAttribue(RoleEspace.MEMBRE);
+        appartenanceActeur.setRoleAttribue(RoleEspace.MEMBRE);
         nouveauScrumMaster.setRoleAttribue(RoleEspace.SCRUM_MASTER);
 
         // 8. Save both memberships
-        appartenanceRepository.save(acteur);
+        appartenanceRepository.save(appartenanceActeur);
         appartenanceRepository.save(nouveauScrumMaster);
     }
 

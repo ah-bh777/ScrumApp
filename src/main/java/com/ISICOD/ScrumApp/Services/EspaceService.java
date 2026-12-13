@@ -37,16 +37,9 @@ public interface EspaceService {
             ChangeMemberRoleRequest request
     );
 
-    void supprimerMembre(
-            Integer espaceId,
-            Integer membreId,
-            RemoveMemberRequest request
-    );
+    void supprimerMembre(Integer espaceId, Integer membreId);
 
-    void quitterEspace(
-            Integer espaceId,
-            LeaveWorkspaceRequest request
-    );
+    void quitterEspace(Integer espaceId);
 
     void transfererScrumMaster(
             Integer espaceId,

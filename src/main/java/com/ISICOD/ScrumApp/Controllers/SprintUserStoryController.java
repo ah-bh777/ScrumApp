@@ -1,5 +1,6 @@
 package com.ISICOD.ScrumApp.Controllers;
 
+import com.ISICOD.ScrumApp.DTOs.Sprint.SprintUserStoryResponseDTO;
 import com.ISICOD.ScrumApp.Entities.SprintUserStory;
 import com.ISICOD.ScrumApp.Services.SprintUserStoryService;
 import lombok.RequiredArgsConstructor;
@@ -52,12 +53,32 @@ public class SprintUserStoryController {
 
 
 
-    @GetMapping
-    public ResponseEntity<List<SprintUserStory>> getAllSprintUserStories() {
 
-        return ResponseEntity.ok(
+    @GetMapping
+    public ResponseEntity<List<SprintUserStoryResponseDTO>> getAllSprintUserStories() {
+
+        List<SprintUserStoryResponseDTO> result =
                 sprintUserStoryService.getAllSprintUserStories()
-        );
+                        .stream()
+                        .map(item -> new SprintUserStoryResponseDTO(
+                                item.getId(),
+                                item.getSprint() != null
+                                        ? item.getSprint().getId()
+                                        : null,
+                                item.getUserStory() != null
+                                        ? item.getUserStory().getId()
+                                        : null,
+                                item.getUserStory() != null
+                                        ? item.getUserStory().getTitre()
+                                        : null,
+                                item.getEstimationFinale(),
+                                item.getCommitA(),
+                                item.getStatut(),
+                                item.getTermineA()
+                        ))
+                        .toList();
+
+        return ResponseEntity.ok(result);
     }
 
 

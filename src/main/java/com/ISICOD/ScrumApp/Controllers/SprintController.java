@@ -1,15 +1,15 @@
+
 package com.ISICOD.ScrumApp.Controllers;
 
 import com.ISICOD.ScrumApp.DTOs.ActionItemsAndDailyContent.SprintActionItemsAndBlockagesDTO;
-import com.ISICOD.ScrumApp.DTOs.Sprint.SprintDetailsDTO;
-import com.ISICOD.ScrumApp.Entities.Sprint;
+import com.ISICOD.ScrumApp.DTOs.Sprint.*;
 import com.ISICOD.ScrumApp.Services.SprintService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -20,109 +20,79 @@ public class SprintController {
 
     private final SprintService sprintService;
 
-
     @PostMapping
-    public ResponseEntity<Sprint> createSprint(
-            @RequestBody Sprint sprint) {
-
-        return ResponseEntity.ok(
-                sprintService.createSprint(sprint)
-        );
+    public ResponseEntity<SprintResponseDTO> createSprint(
+            @Valid @RequestBody SprintCreateDTO request
+    ) {
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(sprintService.createSprintInEspace(request));
     }
-
 
     @GetMapping("/{id}")
     public ResponseEntity<?> getSprintById(
-            @PathVariable Integer id) {
-
-
+            @PathVariable Integer id
+    ) {
         return sprintService.getSprintById(id)
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
-
-                .orElseGet(() -> {
-
-                    Map<String,Object> error = new HashMap<>();
-
-                    error.put("message", "Sprint not found");
-                    error.put("id", id);
-
-                    return ResponseEntity
-                            .status(HttpStatus.NOT_FOUND)
-                            .body(error);
-                });
+                .orElseGet(() -> ResponseEntity
+                        .status(HttpStatus.NOT_FOUND)
+                        .body(Map.of(
+                                "message", "Sprint introuvable",
+                                "id", id
+                        )));
     }
 
-
     @GetMapping
-    public ResponseEntity<List<Sprint>> getAllSprints() {
-
+    public ResponseEntity<List<SprintResponseDTO>> getAllSprints() {
         return ResponseEntity.ok(
                 sprintService.getAllSprints()
         );
     }
 
-
-
     @PatchMapping("/{id}")
-    public ResponseEntity<?> updateSprint(
+    public ResponseEntity<SprintDetailsDTO> updateSprint(
             @PathVariable Integer id,
-            @RequestBody Sprint sprint) {
-
-
-        try {
-
-            return ResponseEntity.ok(
-                    sprintService.updateSprint(id, sprint)
-            );
-
-
-        } catch (RuntimeException e) {
-
-
-            Map<String,Object> error = new HashMap<>();
-
-            error.put("message", e.getMessage());
-            error.put("id", id);
-
-
-            return ResponseEntity
-                    .status(HttpStatus.NOT_FOUND)
-                    .body(error);
-        }
+            @Valid @RequestBody SprintUpdateDTO request
+    ) {
+        return ResponseEntity.ok(
+                sprintService.updateSprintDetails(id, request)
+        );
     }
 
 
-    @DeleteMapping("/{id}")
-    public ResponseEntity<?> deleteSprint(
-            @PathVariable Integer id) {
+    @PatchMapping("/{id}/activate")
+    public ResponseEntity<SprintResponseDTO> activateSprint(
+            @PathVariable Integer id,
+            @Valid @RequestBody SprintActivateDTO request
+    ) {
+        return ResponseEntity.ok(
+                sprintService.activateSprint(id, request.dureeJours())
+        );
+    }
 
+    @PatchMapping("/{id}/complete")
+    public ResponseEntity<SprintResponseDTO> completeSprint(
+            @PathVariable Integer id
+    ) {
+        return ResponseEntity.ok(
+                sprintService.completeSprint(id)
+        );
+    }
 
-        try {
-
-            sprintService.deleteSprint(id);
-
-            return ResponseEntity.noContent().build();
-
-
-        } catch (RuntimeException e) {
-
-
-            Map<String,Object> error = new HashMap<>();
-
-            error.put("message", e.getMessage());
-            error.put("id", id);
-
-
-            return ResponseEntity
-                    .status(HttpStatus.NOT_FOUND)
-                    .body(error);
-        }
+    @PatchMapping("/{id}/cancel")
+    public ResponseEntity<SprintResponseDTO> cancelSprint(
+            @PathVariable Integer id
+    ) {
+        return ResponseEntity.ok(
+                sprintService.cancelSprint(id)
+        );
     }
 
     @GetMapping("/{id}/details")
     public ResponseEntity<SprintDetailsDTO> getSprintDetails(
-            @PathVariable Integer id) {
-
+            @PathVariable Integer id
+    ) {
         return ResponseEntity.ok(
                 sprintService.getSprintDetails(id)
         );
@@ -132,9 +102,44 @@ public class SprintController {
     public ResponseEntity<SprintActionItemsAndBlockagesDTO> getSprintActionItemsAndBlockages(
             @PathVariable Integer sprintId
     ) {
-
         return ResponseEntity.ok(
                 sprintService.getSprintActionItemsAndBlockages(sprintId)
+        );
+    }
+
+    @PostMapping("/{id}/user-stories")
+    public ResponseEntity<SprintDetailsDTO> addUserStoriesToSprint(
+            @PathVariable Integer id,
+            @RequestBody SprintAddUserStoriesDTO request
+    ) {
+        return ResponseEntity.ok(
+                sprintService.addUserStoriesToSprint(id, request)
+        );
+    }
+
+    @DeleteMapping("/{sprintId}/user-stories/{sprintUserStoryId}")
+    public ResponseEntity<Void> removeUserStoryFromSprint(
+            @PathVariable Integer sprintId,
+            @PathVariable Integer sprintUserStoryId
+    ) {
+        sprintService.removeUserStoryFromSprint(
+                sprintId,
+                sprintUserStoryId
+        );
+
+        return ResponseEntity.noContent().build();
+    }
+
+    @PatchMapping("/{sprintId}/user-stories/{sprintUserStoryId}/restore")
+    public ResponseEntity<SprintDetailsDTO> restoreUserStoryToSprint(
+            @PathVariable Integer sprintId,
+            @PathVariable Integer sprintUserStoryId
+    ) {
+        return ResponseEntity.ok(
+                sprintService.restoreUserStoryToSprint(
+                        sprintId,
+                        sprintUserStoryId
+                )
         );
     }
 }

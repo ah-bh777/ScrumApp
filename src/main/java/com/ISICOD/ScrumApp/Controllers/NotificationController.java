@@ -66,11 +66,9 @@ public class NotificationController {
 
     @PatchMapping("/{notificationId}/read")
     public ResponseEntity<Map<String, Object>> markAsRead(
-            @PathVariable Integer notificationId,
-            @RequestParam Integer utilisateurId) {
+            @PathVariable Integer notificationId) {
 
-        Notification notification =
-                notificationService.markAsRead(notificationId, utilisateurId);
+        Notification notification = notificationService.markAsRead(notificationId);
 
         Map<String, Object> response = new HashMap<>();
         response.put("notificationId", notification.getId());
@@ -86,10 +84,9 @@ public class NotificationController {
     }
 
     @PatchMapping("/read-all")
-    public ResponseEntity<Map<String, Object>> markAllAsRead(
-            @RequestParam Integer utilisateurId) {
+    public ResponseEntity<Map<String, Object>> markAllAsRead() {
 
-        int updated = notificationService.markAllAsRead(utilisateurId);
+        int updated = notificationService.markAllAsRead();
 
         return ResponseEntity.ok(Map.of(
                 "updated", updated

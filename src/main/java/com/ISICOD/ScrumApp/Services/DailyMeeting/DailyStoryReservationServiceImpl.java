@@ -1,4 +1,3 @@
-
 package com.ISICOD.ScrumApp.Services.DailyMeeting;
 
 import com.ISICOD.ScrumApp.DTOs.DailyMeeting.*;
@@ -6,6 +5,7 @@ import com.ISICOD.ScrumApp.Entities.*;
 import com.ISICOD.ScrumApp.Enums.*;
 import com.ISICOD.ScrumApp.Exceptions.*;
 import com.ISICOD.ScrumApp.Repositories.*;
+import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -26,13 +26,9 @@ public class DailyStoryReservationServiceImpl
     private final ParticipantSessionRepository participantSessionRepository;
     private final SprintUserStoryRepository sprintUserStoryRepository;
     private final DailyWebSocketPublisher dailyWebSocketPublisher;
+    private final AuthenticatedUserService authenticatedUserService;
 
-    // Reservation lasts one hour unless the contribution is submitted.
     private static final int RESERVATION_MINUTES = 60;
-
-    // ============================================================
-    // RESERVE STORY
-    // ============================================================
 
     @Override
     public DailyStoryReservationDTO reserveStory(
@@ -41,12 +37,17 @@ public class DailyStoryReservationServiceImpl
 
         validateRequest(request);
 
+        Utilisateur authenticatedUser = authenticatedUserService.getCurrentUser();
+
         Session session = getActiveDaily(sessionId);
 
         ParticipantSession participant =
-                getValidParticipant(sessionId, request);
+                getValidParticipant(
+                        sessionId,
+                        request.getParticipantSessionId(),
+                        authenticatedUser.getId()
+                );
 
-        // Locks the Story row to protect simultaneous reservations.
         SprintUserStory story =
                 getValidStory(session, request.getSprintUserStoryId());
 
@@ -62,10 +63,8 @@ public class DailyStoryReservationServiceImpl
 
         if (existing != null) {
 
-            // A submitted Story remains unavailable for this Daily.
             validateReservationNotSubmitted(existing);
 
-            // Same participant already owns an active reservation.
             if (existing.getExpiresAt().isAfter(now)
                     && existing.getParticipantSession().getId()
                     .equals(participant.getId())) {
@@ -73,7 +72,6 @@ public class DailyStoryReservationServiceImpl
                 return toDTO(existing);
             }
 
-            // Another participant owns an active reservation.
             if (existing.getExpiresAt().isAfter(now)) {
 
                 throw new ConflictException(
@@ -81,8 +79,6 @@ public class DailyStoryReservationServiceImpl
                 );
             }
 
-            // Previous reservation expired.
-            // Reassign the existing row while holding the Story lock.
             existing.setParticipantSession(participant);
             existing.setReservedAt(now);
             existing.setExpiresAt(
@@ -128,10 +124,6 @@ public class DailyStoryReservationServiceImpl
         return dto;
     }
 
-    // ============================================================
-    // RELEASE STORY
-    // ============================================================
-
     @Override
     public void releaseStory(
             Integer sessionId,
@@ -139,12 +131,17 @@ public class DailyStoryReservationServiceImpl
 
         validateRequest(request);
 
+        Utilisateur authenticatedUser = authenticatedUserService.getCurrentUser();
+
         Session session = getActiveDaily(sessionId);
 
         ParticipantSession participant =
-                getValidParticipant(sessionId, request);
+                getValidParticipant(
+                        sessionId,
+                        request.getParticipantSessionId(),
+                        authenticatedUser.getId()
+                );
 
-        // Use the same Story lock as reserveStory().
         getValidStory(session, request.getSprintUserStoryId());
 
         DailyStoryReservation reservation =
@@ -167,7 +164,6 @@ public class DailyStoryReservationServiceImpl
             );
         }
 
-        // A submitted contribution cannot be released.
         validateReservationNotSubmitted(reservation);
 
         DailyStoryReservationDTO dto = toDTO(reservation);
@@ -182,16 +178,28 @@ public class DailyStoryReservationServiceImpl
         );
     }
 
-    // ============================================================
-    // GET RESERVATIONS
-    // ============================================================
-
     @Override
     @Transactional(readOnly = true)
     public List<DailyStoryReservationDTO> getReservations(
             Integer sessionId) {
 
-        getActiveDaily(sessionId);
+        Utilisateur authenticatedUser = authenticatedUserService.getCurrentUser();
+
+        Session session = getActiveDaily(sessionId);
+
+        boolean belongsToDaily =
+                participantSessionRepository
+                        .findBySessionIdAndUtilisateurId(
+                                sessionId,
+                                authenticatedUser.getId()
+                        )
+                        .isPresent();
+
+        if (!belongsToDaily) {
+            throw new ForbiddenException(
+                    "Vous ne participez pas à cette Daily."
+            );
+        }
 
         LocalDateTime now = LocalDateTime.now();
 
@@ -207,10 +215,6 @@ public class DailyStoryReservationServiceImpl
                 .toList();
     }
 
-    // ============================================================
-    // VALIDATE SUBMISSION STATE
-    // ============================================================
-
     private void validateReservationNotSubmitted(
             DailyStoryReservation reservation) {
 
@@ -223,27 +227,18 @@ public class DailyStoryReservationServiceImpl
         }
     }
 
-    // ============================================================
-    // VALIDATE REQUEST
-    // ============================================================
-
     private void validateRequest(
             DailyStoryReservationRequestDTO request) {
 
         if (request == null
-                || request.getUtilisateurId() == null
                 || request.getParticipantSessionId() == null
                 || request.getSprintUserStoryId() == null) {
 
             throw new BadRequestException(
-                    "utilisateurId, participantSessionId et sprintUserStoryId sont obligatoires."
+                    "participantSessionId et sprintUserStoryId sont obligatoires."
             );
         }
     }
-
-    // ============================================================
-    // VALIDATE ACTIVE DAILY
-    // ============================================================
 
     private Session getActiveDaily(Integer sessionId) {
 
@@ -273,18 +268,15 @@ public class DailyStoryReservationServiceImpl
         return session;
     }
 
-    // ============================================================
-    // VALIDATE PARTICIPANT
-    // ============================================================
-
     private ParticipantSession getValidParticipant(
             Integer sessionId,
-            DailyStoryReservationRequestDTO request) {
+            Integer participantSessionId,
+            Integer authenticatedUtilisateurId) {
 
         ParticipantSession participant =
                 participantSessionRepository
                         .findForSubmission(
-                                request.getParticipantSessionId(),
+                                participantSessionId,
                                 sessionId
                         )
                         .orElseThrow(() ->
@@ -295,10 +287,10 @@ public class DailyStoryReservationServiceImpl
 
         if (participant.getUtilisateur() == null
                 || !participant.getUtilisateur().getId()
-                .equals(request.getUtilisateurId())) {
+                .equals(authenticatedUtilisateurId)) {
 
             throw new ForbiddenException(
-                    "Ce participant ne correspond pas à l'utilisateur."
+                    "Ce participant ne correspond pas à l'utilisateur authentifié."
             );
         }
 
@@ -325,10 +317,6 @@ public class DailyStoryReservationServiceImpl
 
         return participant;
     }
-
-    // ============================================================
-    // VALIDATE AND LOCK STORY
-    // ============================================================
 
     private SprintUserStory getValidStory(
             Session session,
@@ -357,10 +345,6 @@ public class DailyStoryReservationServiceImpl
         return story;
     }
 
-    // ============================================================
-    // MAPPING
-    // ============================================================
-
     private DailyStoryReservationDTO toDTO(
             DailyStoryReservation reservation) {
 
@@ -384,10 +368,6 @@ public class DailyStoryReservationServiceImpl
                 .expiresAt(reservation.getExpiresAt())
                 .build();
     }
-
-    // ============================================================
-    // WEBSOCKET
-    // ============================================================
 
     private void publishReservationEvent(
             Integer sessionId,

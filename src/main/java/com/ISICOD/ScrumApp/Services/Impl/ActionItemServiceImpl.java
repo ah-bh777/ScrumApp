@@ -16,9 +16,9 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import com.ISICOD.ScrumApp.Entities.Notification;
-import com.ISICOD.ScrumApp.Repositories.NotificationRepository;
-import com.ISICOD.ScrumApp.Services.Impl.notificationPublisher.NotificationEventPublisher;
+import com.ISICOD.ScrumApp.Entities.Utilisateur;
+import com.ISICOD.ScrumApp.Repositories.AppartenanceRepository;
+import com.ISICOD.ScrumApp.Services.AuthenticatedUserService;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Objects;
@@ -31,6 +31,8 @@ public class ActionItemServiceImpl implements ActionItemService {
     private final ActionItemRepository actionItemRepository;
     private final NotificationRepository notificationRepository;
     private final NotificationEventPublisher notificationEventPublisher;
+    private final AuthenticatedUserService authenticatedUserService;
+    private final AppartenanceRepository appartenanceRepository;
 
 
     @Override
@@ -225,10 +227,31 @@ public class ActionItemServiceImpl implements ActionItemService {
 
         Session session = actionItem.getSession();
 
+        if (session == null || session.getEspace() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cet Action Item n'est pas associé à une session Scrum valide"
+            );
+        }
+
+        Integer espaceId = session.getEspace().getId();
+
+        Utilisateur utilisateur = authenticatedUserService.getCurrentUser();
+
+        appartenanceRepository
+                .findByUtilisateurIdAndEspaceId(
+                        utilisateur.getId(),
+                        espaceId
+                )
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Vous n'êtes pas autorisé à consulter cet Action Item"
+                ));
+
         return new ActionItemNavigationDTO(
                 actionItem.getId(),
                 session.getSprint().getId(),
-                session.getEspace().getId(),
+                espaceId,
                 session.getId()
         );
     }
